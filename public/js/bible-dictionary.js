@@ -31,6 +31,72 @@
     try { sessionStorage.setItem(STATE_KEY, JSON.stringify(st)); } catch (e) { /* private mode */ }
   }
 
+  // ── "Ask Iron & Ink" when Easton's has no entry ───────────────────────────
+  // Nothing is sent until the member presses the button. Same chain and labels
+  // as Define (POST /api/dictionary/fallback): Webster's or the free Dictionary
+  // API for one word, else the AI; a phrase goes to the AI (Reformed context).
+  // AI lookups are capped per day on the server.
+  window.DictFallback = {
+    render: function (container, term) {
+      var wrap = document.createElement('div');
+      wrap.className = 'dict-fallback';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-warm dict-fallback-btn';
+      btn.textContent = 'Ask Iron & Ink for a definition';
+      var out = document.createElement('div');
+      out.className = 'dict-fallback-answer';
+      out.setAttribute('aria-live', 'polite');
+      wrap.appendChild(btn);
+      wrap.appendChild(out);
+      container.appendChild(wrap);
+
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        out.textContent = 'Looking up “' + term + '”…';
+        fetch('/api/dictionary/fallback', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ term: term }),
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            out.textContent = '';
+            if (data.limited || data.error) {
+              var p = document.createElement('p');
+              p.className = 'dict-fallback-note';
+              p.textContent = data.message || data.error;
+              out.appendChild(p);
+              if (data.error) btn.disabled = false;
+              return;
+            }
+            btn.hidden = true;
+            var body = document.createElement('div');
+            body.className = 'dict-fallback-body';
+            // The same renderer Define's answers use (render-markdown.js).
+            body.innerHTML = window.renderMarkdown ? window.renderMarkdown(data.definition || '') : '';
+            if (!window.renderMarkdown) body.textContent = data.definition || '';
+            out.appendChild(body);
+            if (data.sourceLabel) {
+              var src = document.createElement('div');
+              src.className = 'dict-fallback-src';
+              src.textContent = data.sourceLabel;
+              out.appendChild(src);
+            }
+            if (data.map && window.IronInkGeoMap) {
+              try {
+                window.IronInkGeoMap.attach(body, data.map, data.source === 'eastons' ? { linkNames: false } : null);
+              } catch (e) { /* the answer stands without it */ }
+            }
+          })
+          .catch(function () {
+            out.textContent = 'Definition unavailable. Try again.';
+            btn.disabled = false;
+          });
+      });
+    },
+  };
+
   if (document.getElementById('dictSearchView')) initSearch();
   if (document.getElementById('dictEntry')) initEntry();
 
@@ -229,7 +295,7 @@
         });
         miss.appendChild(d);
       }
-      // Phase 2 adds the "Ask Iron & Ink" fallback here (window.DictFallback).
+      // The "Ask Iron & Ink" button (window.DictFallback, above).
       if (window.DictFallback && typeof window.DictFallback.render === 'function') {
         window.DictFallback.render(miss, q);
       }

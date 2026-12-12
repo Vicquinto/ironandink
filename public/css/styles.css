@@ -10346,3 +10346,11 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
   .dict-entry-card { padding: 24px 20px; }
   .scripture-tab { padding: 8px 16px 10px; }
 }
+
+/* Bible Dictionary — "Ask Iron & Ink" when Easton's has no entry */
+.dict-fallback { margin-top: 12px; }
+.dict-fallback-btn { padding: 9px 18px; }
+.dict-fallback-answer { margin-top: 12px; }
+.dict-fallback-body { background: rgba(160,132,92,0.08); border: 1px solid rgba(160,132,92,0.2); border-radius: 4px; padding: 12px 16px; line-height: 1.65; }
+.dict-fallback-src { margin-top: 8px; font-size: 0.78em; color: var(--warm-brown); font-style: italic; }
+.dict-fallback-note { font-style: italic; color: var(--warm-brown); }

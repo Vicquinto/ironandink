@@ -7,6 +7,8 @@
 //   GET  /scripture/dictionary/:slug    one entry, server-rendered (shareable)
 //   GET  /api/dictionary/index          [[slug, headword], …] for the search box
 //   POST /api/dictionary/verse          one reference → verified verse text
+//   (When Easton's has no entry, the search page offers "Ask Iron & Ink":
+//    POST /api/dictionary/fallback in routes/dictionary.js, capped per day.)
 //
 // Easton's text is shown as published. Its Scripture references are links that
 // open verified verse text on tap (NASB 1995 from the local cache, the chapter
@@ -135,7 +137,7 @@ ${main}
     content,
     // The Scripture tour belongs to the Bible reader; the Dictionary page has none.
     scripts: `<script>window.__currentPage = 'dictionary'; window.DICT_BOOT = ${inlineJson({ indexVersion: indexVersion(), miss: !!missSlug })};</script>` +
-      `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=91"></script><script src="/js/bible-dictionary.js?v=1"></script>`,
+      `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=91"></script><script src="/js/bible-dictionary.js?v=2"></script>`,
   }));
 }
 

@@ -4,6 +4,8 @@ const fs        = require('fs');
 const path      = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
 const { requireAuth } = require('./layout');
+const { aiLimiter }   = require('../middleware/rateLimit');
+const { createJsonStore } = require('../lib/jsonStore');
 const { injectWithAttribution, SCRIPTURE_RULE } = require('../lib/asv');
 const eastons = require('../lib/eastons');
 const geo     = require('../lib/geo');
@@ -126,38 +128,102 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
     return res.json(out);
   }
 
-  // Multi-word phrase → Anthropic (Reformed theological context)
-  if (isMultiWord(cleanTerm)) {
+  return res.json(await defineBeyondEastons(cleanTerm));
+});
+
+// ─── After Easton's: the rest of the Define chain ─────────────────────────────
+// Shared by Define (above, uncapped) and the Bible Dictionary's "Ask Iron & Ink"
+// button (below, capped). Multi-word phrase → AI (Reformed context). Single
+// word → Webster's local index → free Dictionary API → AI (plain English).
+// Labels are the ones Define has always shown.
+//
+// opts.beforeAI: optional async () => boolean, asked just before the AI is
+// called; false stops there and the result is { limited: true }. Webster's and
+// Dictionary API answers never reach it, so they cost nothing against a cap.
+async function defineBeyondEastons(cleanTerm, opts) {
+  const key      = cleanTerm.toLowerCase();
+  const beforeAI = opts && opts.beforeAI;
+
+  async function viaAI(system, source, sourceLabel) {
+    if (beforeAI && !(await beforeAI())) return { limited: true };
     try {
-      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, PROMPT_THEOLOGICAL);
-      const out = { term: cleanTerm, definition, source: 'theological', sourceLabel: 'Iron & Ink (AI, Reformed context)' };
+      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, system);
+      const out = { term: cleanTerm, definition, source, sourceLabel };
       if (map) out.map = map;
-      return res.json(out);
+      return out;
     } catch (err) {
       console.error('[Dict] Anthropic error:', err.message);
-      return res.json({ error: 'Definition unavailable. Try again.' });
+      return { error: 'Definition unavailable. Try again.' };
     }
   }
 
-  // Single word → Webster's local index first (falls through if still loading)
-  if (dictReady && websterIndex[key]) {
-    return res.json({ term: cleanTerm, definition: websterIndex[key], source: 'dictionary', sourceLabel: "Webster's Dictionary" });
+  if (isMultiWord(cleanTerm)) {
+    return viaAI(PROMPT_THEOLOGICAL, 'theological', 'Iron & Ink (AI, Reformed context)');
   }
 
-  // Not in Webster's → free Dictionary API, then Anthropic plain-English fallback
+  // Webster's local index first (falls through if still loading)
+  if (dictReady && websterIndex[key]) {
+    return { term: cleanTerm, definition: websterIndex[key], source: 'dictionary', sourceLabel: "Webster's Dictionary" };
+  }
+
+  // Not in Webster's → free Dictionary API, then the AI
   try {
     const definition = await fetchDictionaryApi(cleanTerm);
-    return res.json({ term: cleanTerm, definition, source: 'dictionary', sourceLabel: 'Dictionary' });
+    return { term: cleanTerm, definition, source: 'dictionary', sourceLabel: 'Dictionary' };
   } catch {
-    try {
-      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, PROMPT_COMMON);
-      const out = { term: cleanTerm, definition, source: 'dictionary', sourceLabel: 'Iron & Ink (AI)' };
-      if (map) out.map = map;
-      return res.json(out);
-    } catch (err) {
-      console.error('[Dict] Anthropic error:', err.message);
-      return res.json({ error: 'Definition unavailable. Try again.' });
+    return viaAI(PROMPT_COMMON, 'dictionary', 'Iron & Ink (AI)');
+  }
+}
+
+// ─── POST /api/dictionary/fallback ───────────────────────────────────────────
+// The Bible Dictionary's "Ask Iron & Ink for a definition" button, offered when
+// Easton's has no entry. Sent only when the member presses it. Same chain and
+// labels as Define, with aiLimiter and a daily cap of DICT_AI_DAILY_MAX lookups
+// that reach the AI (America/Denver days); Define in the highlight panel is not
+// capped. One record per member: { userId, day, count }.
+const DICT_AI_DAILY_MAX = 25;
+const aiUsageStore = createJsonStore(path.join(__dirname, '../data/dictionary_ai_usage.json'), 'Dictionary AI usage');
+
+function todayDenver() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }); }
+
+// Takes one of today's AI lookups, or says there are none left.
+async function takeAiLookup(userId) {
+  const r = await aiUsageStore.update(list => {
+    const day = todayDenver();
+    let rec = list.find(x => x && x.userId === userId);
+    if (!rec) { rec = { userId, day, count: 0 }; list.push(rec); }
+    if (rec.day !== day) { rec.day = day; rec.count = 0; }
+    if (rec.count >= DICT_AI_DAILY_MAX) return { changed: false, ok: false };
+    rec.count++;
+    return { changed: true, ok: true };
+  });
+  return !!(r && r.ok);
+}
+
+router.post('/api/dictionary/fallback', requireAuth, aiLimiter, async (req, res) => {
+  const term = String((req.body && req.body.term) || '').replace(/\s+/g, ' ').trim();
+  if (!term) return res.status(400).json({ error: 'Term is required.' });
+  if (term.length > 80) return res.status(400).json({ error: 'That is too long to look up.' });
+
+  // Easton's first, in case the search box missed a headword Define finds.
+  const hit = eastons.lookup(term);
+  if (hit) {
+    const out = { term, definition: eastons.toMarkdown(hit), source: 'eastons', sourceLabel: "Easton's Bible Dictionary" };
+    const map = geo.mapForHeadword(hit.word, hit.senses);
+    if (map) out.map = map;
+    return res.json(out);
+  }
+
+  try {
+    const out = await defineBeyondEastons(term, { beforeAI: () => takeAiLookup(req.session.userId) });
+    if (out.limited) {
+      return res.json({ limited: true, message: "You've used today's " + DICT_AI_DAILY_MAX + " extra lookups. Easton's entries are always available." });
     }
+    return res.json(out);
+  } catch (err) {
+    // The usage store could not be read (fail closed): no AI call is made.
+    console.error('[Dict] fallback:', err.message);
+    return res.json({ error: 'Definition unavailable. Try again.' });
   }
 });
 
