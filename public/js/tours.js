@@ -12,7 +12,7 @@ export const TOURS = {
       id:       'study-topic',
       attachTo: { element: '#topicInput', on: 'bottom' },
       title:    'Start Here',
-      text:     'Type any theological topic, passage, or question — anything from “justification” to “Romans 9” to “why do bad things happen to good people.”',
+      text:     'Type any theological topic, passage, or question — anything from “justification” to “Romans 9” to “John Calvin” to “why do bad things happen to good people.”',
       buttons:  ['skip', 'next'],
     },
     {

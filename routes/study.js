@@ -973,6 +973,12 @@ router.post('/api/study/suggest-type', requireAuth, aiLimiter, async (req, res) 
     'Choose the ONE type that best fits the shape of the subject itself — what kind of thing ' +
     'it is and how it is best studied. Do not consider the reader\'s experience level, and do ' +
     'not comment on difficulty or depth.\n\n' +
+    'A person, place, or thing from church history (for example John Calvin, ' +
+    'Augustine, or the Heidelberg Catechism) is people. An event, period, movement, ' +
+    'council, or synod from church history (for example the Reformation or the Synod ' +
+    'of Dort) is historical. What a historical figure taught on one doctrine (for ' +
+    'example Calvin on predestination) is doctrinal. A view the member wants to ' +
+    'answer (for example Arminianism or Roman Catholic teaching) is opposing.\n\n' +
     'If the topic does not clearly fit a more specific type, answer "' + SUGGEST_FALLBACK + '" — that is a legitimate ' +
     'answer, not a failure, and Pathway lets the subject set the shape of the study.\n\n' +
     'Respond with JSON only, in exactly this form:\n' +

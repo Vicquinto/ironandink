@@ -4,7 +4,7 @@
  */
 
 import Shepherd from '/js/shepherd.mjs';
-import { TOURS } from '/js/tours.js?v=11';
+import { TOURS } from '/js/tours.js?v=12';
 
 const PAGE       = window.__currentPage;
 const TOURS_SEEN = window.__toursSeen || {};
