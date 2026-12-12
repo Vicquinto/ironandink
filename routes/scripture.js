@@ -8,6 +8,7 @@ const geo     = require('../lib/geo');
 const { requireAuth, renderLayout } = require('./layout');
 const nasb = require('../lib/nasb');
 const { chapterVerses: asvChapterVerses, NASB_ATTRIBUTION } = require('../lib/asv');
+const { scriptureTabs } = require('./bible-dictionary');
 
 const router       = express.Router();
 const KJV_PATH     = path.join(__dirname, '../data/kjv.json');
@@ -108,6 +109,7 @@ router.get('/scripture', requireAuth, async (req, res) => {
           <h2 class="page-title">Scripture</h2>
           <p class="page-subtitle">${subtitle}</p>
         </div>
+        ${scriptureTabs('scripture')}
 
         <div class="scripture-nav">
           <select id="bookSelect" class="scripture-select">
@@ -198,7 +200,7 @@ router.get('/scripture', requireAuth, async (req, res) => {
     activeSection: 'scripture',
     title:         'Scripture',
     content,
-    scripts:       `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/scripture.js?v=11"></script><script src="/js/scripture-notes.js?v=6"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/scripture-audio.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=90"></script>`,
+    scripts:       `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/scripture.js?v=11"></script><script src="/js/scripture-notes.js?v=6"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/scripture-audio.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=91"></script>`,
   }));
 });
 

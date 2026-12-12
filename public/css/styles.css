@@ -10225,3 +10225,124 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
   .ov-part2-toggle, .ov-write { display: none !important; }
   .ov-part2-body[hidden] { display: block !important; }
 }
+
+/* ─── SCRIPTURE | DICTIONARY TABS ─────────────────────────────────────────
+   Styled like the Library tabs, but with their own class names: library.js
+   binds a click handler to every .lib-tab on any page it loads on. */
+.scripture-tabs {
+  display: flex;
+  gap: 0;
+  margin: -14px 0 24px;
+  border-bottom: 1px solid rgba(160,132,92,0.18);
+}
+.scripture-tab {
+  border-bottom: 2px solid transparent;
+  color: var(--warm-brown);
+  font-family: Georgia, serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 8px 22px 10px;
+  margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+}
+.scripture-tab:hover { color: var(--dark-cream); }
+.scripture-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* ─── BIBLE DICTIONARY ─────────────────────────────────────────────────── */
+.dict-search-view, .dict-entry { max-width: 760px; }
+.dict-search-label {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--warm-brown);
+  margin-bottom: 8px;
+}
+.dict-search-input {
+  width: 100%;
+  background: var(--card-bg);
+  border: 1px solid rgba(160,132,92,0.35);
+  border-radius: 4px;
+  padding: 11px 14px;
+  font-size: 1.05rem;
+  font-family: Georgia, serif;
+  color: var(--text);
+  outline: none;
+}
+.dict-search-input:focus { border-color: var(--accent); }
+.dict-letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 16px 0 10px;
+}
+.dict-letter {
+  min-width: 30px;
+  padding: 5px 0;
+  background: none;
+  border: 1px solid rgba(160,132,92,0.3);
+  border-radius: 4px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 0.85rem;
+  color: var(--warm-brown);
+  cursor: pointer;
+}
+.dict-letter:hover { color: var(--accent); border-color: var(--accent); }
+.dict-letter.active { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+.dict-status { font-size: 0.9rem; color: var(--warm-brown); font-style: italic; min-height: 1.3em; margin: 6px 0 10px; }
+.dict-list { list-style: none; margin: 0 0 18px; }
+.dict-list--letter { column-count: 3; column-gap: 24px; }
+@media (max-width: 900px) { .dict-list--letter { column-count: 2; } }
+@media (max-width: 520px) { .dict-list--letter { column-count: 1; } }
+.dict-list-item { break-inside: avoid; padding: 3px 6px; border-radius: 3px; }
+.dict-list-item a { color: var(--text); text-decoration: none; font-size: 1.02rem; }
+.dict-list-item a:hover { color: var(--accent); text-decoration: underline; }
+.dict-list-item.is-active { background: rgba(92,26,40,0.10); }
+.dict-list-item.is-active a { color: var(--accent); }
+.dict-miss { margin: 4px 0 18px; }
+.dict-miss-line { font-size: 1.02rem; color: var(--text); }
+.dict-miss-near { margin-top: 6px; color: var(--warm-brown); }
+.dict-miss-near a, .dict-note a, .dict-entry-foot a { color: var(--accent); }
+.dict-note, .dict-entry-foot {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--warm-brown);
+  border-top: 1px solid rgba(160,132,92,0.2);
+  padding-top: 10px;
+  margin-top: 18px;
+}
+.dict-back { display: inline-block; margin-bottom: 12px; color: var(--accent); text-decoration: none; font-size: 0.95rem; }
+.dict-back:hover { text-decoration: underline; }
+.dict-entry-card { max-width: none; }
+.dict-map:empty { display: none; }
+.dict-map { margin-bottom: 16px; }
+.dict-sense { line-height: 1.75; margin-bottom: 14px; color: var(--text); }
+.dict-sense-num { font-weight: bold; color: var(--accent); }
+.dict-ref, .dict-see {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+.dict-ref[aria-expanded="true"] { text-decoration-style: solid; }
+.dict-verse {
+  display: block;
+  margin: 8px 0 10px;
+  padding: 10px 14px;
+  background: rgba(160,132,92,0.10);
+  border-left: 3px solid rgba(92,26,40,0.5);
+  border-radius: 3px;
+  font-size: 0.95em;
+  line-height: 1.6;
+}
+.dict-verse-text { font-style: italic; }
+.dict-verse-ref { color: var(--warm-brown); }
+.dict-verse-notice { display: block; margin-top: 6px; font-size: 0.72em; color: var(--warm-brown); }
+.dict-verse--err { font-style: italic; color: #5a0a0a; }
+@media (max-width: 600px) {
+  .dict-entry-card { padding: 24px 20px; }
+  .scripture-tab { padding: 8px 16px 10px; }
+}

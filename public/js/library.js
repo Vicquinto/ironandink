@@ -2107,6 +2107,12 @@
       return { topic: titleText('scriptureHeading', 'Scripture'), inScripture: true };
     }
 
+    // A Bible Dictionary entry (Scripture page → Dictionary tab). Lookup only:
+    // Pin and Add Note belong to a Bible chapter or a study, not to an entry.
+    if (holds(document.getElementById('dictEntryBody'), true)) {
+      return { topic: titleText('dictEntryTitle', 'Dictionary'), inScripture: false, lookupOnly: true };
+    }
+
     var libGuideArea = document.getElementById('libGuideArea');
     if (libGuideArea && libGuideArea.style.display !== 'none' &&
         holds(libGuideArea, true)) {

@@ -54,7 +54,7 @@ router.get('/copyright', (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Copyright &amp; Credits — Iron &amp; Ink</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/styles.css?v=132">
+  <link rel="stylesheet" href="/css/styles.css?v=133">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <style>
     body { font-family: 'EB Garamond', Georgia, serif; }
@@ -184,6 +184,44 @@ router.get('/copyright', (req, res) => {
         source: <a href="https://github.com/STEPBible/STEPBible-Data" target="_blank" rel="noopener">STEPBible-Data</a>.
         Reformatted for this site; the data itself is unchanged.
       </p>
+
+<hr class="copy-rule">
+
+<div class="copy-section-heading">Sources &mdash; Bible Dictionary</div>
+<p class="copy-body">
+The Dictionary on the Scripture page, and the definitions marked &ldquo;Easton&rsquo;s Bible
+Dictionary&rdquo; in the highlight panel, come from <strong>Easton&rsquo;s Bible Dictionary</strong>
+by M. G. Easton (1897), which is in the public domain. Easton&rsquo;s is shown as published, apart
+from footnote markers; its Scripture references open verified text from the NASB 1995 (or the ASV
+where the NASB is unavailable), never text written by AI. Easton&rsquo;s wrote in 1897, and some of
+its archaeology, dates and place identifications have since been revised. Machine-readable text from
+the eastons-bible-dictionary-json project (derived from JWBickel/BibleDictionaries).
+</p>
+
+<hr class="copy-rule">
+
+<div class="copy-section-heading">Sources &mdash; Webster&rsquo;s Dictionary</div>
+<p class="copy-body">
+Single-word definitions marked &ldquo;Webster&rsquo;s Dictionary&rdquo; in the highlight panel come
+from a public-domain edition of <strong>Webster&rsquo;s dictionary</strong>, with a few plain-English
+definitions of theological terms added by Iron &amp; Ink.
+</p>
+
+<hr class="copy-rule">
+
+<div class="copy-section-heading">Sources &mdash; Maps</div>
+<p class="copy-body">
+Maps of ancient places and Roman roads, under highlight-panel answers and Dictionary entries, are
+drawn from trusted data, never from AI: places from <strong>Pleiades</strong>
+(<a href="https://pleiades.stoa.org" target="_blank" rel="noopener">pleiades.stoa.org</a>,
+CC BY 3.0); roads from <strong>Itiner-e</strong>, a dataset of the roads of the Roman Empire by
+de Soto, Pa&#382;out, Brughmans, Vahlstrup et al.
+(<a href="https://itiner-e.org" target="_blank" rel="noopener">itiner-e.org</a>, CC BY 4.0); and
+base map tiles from the <strong>Digital Atlas of the Roman Empire</strong> by Johan &Aring;hlfeldt,
+University of Gothenburg (<a href="https://dh.gu.se/dare/" target="_blank" rel="noopener">dh.gu.se/dare</a>,
+CC BY 4.0). Every map also carries these credits beneath it. A place whose location is uncertain is
+left off the map rather than guessed.
+</p>
 ${soundClipsSection()}${manuscriptSection()}
 
       <hr class="copy-rule">

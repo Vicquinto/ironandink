@@ -177,6 +177,9 @@ router.get('/help', requireAuth, (req, res) => {
         <div class="welcome-highlight-note" style="margin-top:12px;">
           <strong>Mark My Spot.</strong> While reading Scripture, click a verse number to save your place &mdash; your last marked spot is always waiting when you return.
         </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>The Bible Dictionary.</strong> On the Scripture page, the <strong>Dictionary</strong> tab opens Easton&#39;s Bible Dictionary (1897). Search for any word or name, or browse A to Z. Tap a Scripture reference in an entry to read the verse, and follow &ldquo;See&rdquo; links to related entries. Easton&#39;s teaching is sound, though some of its archaeology, dates and place identifications are out of date.
+        </div>
 
         <hr class="copy-rule">
 

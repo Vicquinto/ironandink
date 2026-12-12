@@ -91,6 +91,13 @@ export const TOURS = {
       buttons:  ['skip', 'next'],
     },
     {
+      id:       'scripture-dictionary',
+      attachTo: { element: '#scriptureDictTab', on: 'bottom' },
+      title:    'Bible Dictionary',
+      text:     'The Dictionary tab opens Easton’s Bible Dictionary: search any word or name, or browse A to Z. Tap a Scripture reference in an entry to read the verse.',
+      buttons:  ['back', 'next'],
+    },
+    {
       id:       'scripture-tracker',
       attachTo: { element: '.tracker-section', on: 'top' },
       title:    'Track Your Progress',
