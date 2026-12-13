@@ -33,7 +33,7 @@
   //
   // Built with createElement / textContent only — never innerHTML.
 
-  var PART1_NOTE  = 'Presented as its own defenders would present it. Our response follows in Part 2.';
+  var PART1_NOTE  = 'Presented at its strongest, as those who hold it would put it. Our response follows in Part 2.';
   var HIDE_LABEL  = 'Hide Part 2 for now';
   var SHOW_LABEL  = 'Show Part 2';
   var WRITE_LABEL = 'Start an article from this study';

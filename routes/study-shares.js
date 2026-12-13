@@ -517,7 +517,7 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
     </div>`,
     scripts: `<script src="/js/study-badges.js?v=5"></script>
 <script src="/js/render-markdown.js?v=2"></script>
-<script src="/js/opposing-views.js?v=2"></script>
+<script src="/js/opposing-views.js?v=3"></script>
 <script>window.SHARED_STUDY_BOOT = ${inlineJson({ content: study.content || '', studyType: study.studyType || null })};</script>
 <script src="/js/shared-study.js?v=2"></script>`,
   }));

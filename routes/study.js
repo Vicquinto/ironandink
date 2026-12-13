@@ -388,7 +388,7 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=2"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=35"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script>
+    scripts: `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=36"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.USER_STUDY_LEVEL = ${inlineJson((req.session.user && req.session.user.settings && req.session.user.settings.studyLevel) || 'journeyman')};
@@ -778,9 +778,10 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const scriptureReminder = 'Remember: do not write any Bible verse text yourself. Quote Scripture only by emitting {{verse:Book Chapter:Verse}} markers; the system inserts the verified verse text.';
   // Opposing Views gets its own framing: Part 1 is the view in its defenders'
-  // terms, so "a Reformed study guide on this topic" would be the wrong ask.
+  // terms (or the objection at its strongest), so "a Reformed study guide on
+  // this topic" would be the wrong ask.
   const userMessage = resolvedStudyType === 'opposing'
-    ? `The member has named a view they disagree with and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
+    ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
     : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${topic.trim()}\n\n${scriptureReminder}`;
   // Two full parts run longer than any other type, so Opposing Views alone gets a
   // higher ceiling (thinking counts toward it). Every other type stays at 16000.
@@ -979,7 +980,9 @@ router.post('/api/study/suggest-type', requireAuth, aiLimiter, async (req, res) 
     'council, or synod from church history (for example the Reformation or the Synod ' +
     'of Dort) is historical. What a historical figure taught on one doctrine (for ' +
     'example Calvin on predestination) is doctrinal. A view the member wants to ' +
-    'answer (for example Arminianism or Roman Catholic teaching) is opposing.\n\n' +
+    'answer (for example Arminianism or Roman Catholic teaching) is opposing, and so is an ' +
+    'objection or hard question raised against the faith (for example the problem of evil, ' +
+    'Bible contradictions, or what happens to those who never heard the gospel).\n\n' +
     'If the topic does not clearly fit a more specific type, answer "' + SUGGEST_FALLBACK + '" — that is a legitimate ' +
     'answer, not a failure, and Pathway lets the subject set the shape of the study.\n\n' +
     'Respond with JSON only, in exactly this form:\n' +

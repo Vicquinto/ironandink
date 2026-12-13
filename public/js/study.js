@@ -125,7 +125,7 @@
 
   // Topic-box hint for the selected type (only Opposing Views has its own).
   var DEFAULT_TOPIC_PLACEHOLDER = topicInput ? topicInput.placeholder : '';
-  var TYPE_PLACEHOLDERS = { opposing: 'e.g. Islam, evolution, Roman Catholicism, or R. C. Sproul on infant baptism' };
+  var TYPE_PLACEHOLDERS = { opposing: 'e.g. Islam, evolution, Roman Catholicism, or the problem of evil' };
   function updateTopicPlaceholder() {
     if (topicInput) topicInput.placeholder = TYPE_PLACEHOLDERS[selectedType] || DEFAULT_TOPIC_PLACEHOLDER;
   }
