@@ -546,6 +546,7 @@
   var libGuideArea  = document.getElementById('libGuideArea');
   var libGuideTitle = document.getElementById('libGuideTitle');
   var libGuideBadge = document.getElementById('libGuideBadge');
+  var libGuideTypeBadge = document.getElementById('libGuideTypeBadge');
   var libGuideBody  = document.getElementById('libGuideBody');
   var studyCardsGrid = document.getElementById('studyCardsGrid');
   var libFilterBar   = document.querySelector('#tab-studies .library-filter-bar');
@@ -664,6 +665,8 @@
     clearLineageRegions(); // wipe any prior study's lineage before repopulating
     libGuideTitle.textContent = study.topic;
     libGuideBadge.textContent = study.translation || 'ASV';
+    // Same type badge as this study's Library card (shared study-badges.js).
+    if (libGuideTypeBadge) libGuideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(study.studyType) : '';
     libGuideBody.innerHTML    = renderMarkdown(study.content);
     // Upgrade Further-Studies lines into clickable branch buttons (shared enhancer).
     // Gate any prompt that already has a child branched from it: build the explored

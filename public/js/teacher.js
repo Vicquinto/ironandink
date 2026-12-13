@@ -133,6 +133,10 @@
   // Each lesson section heading (Further Studies skipped, numbered like the
   // server's lesson sections) gets an id so the lesson and review links can
   // jump straight to it.
+  // The study's type beside its title, as the Library card shows it (study-badges.js).
+  var typeSlot = document.getElementById('teacherStudyTypeBadge');
+  if (typeSlot && window.studyTypeBadge) typeSlot.innerHTML = window.studyTypeBadge(BOOT.studyType);
+
   var heads = [];
   if (studyBody && window.renderMarkdown) {
     studyBody.innerHTML = window.renderMarkdown(BOOT.content || '');

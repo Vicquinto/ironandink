@@ -2600,6 +2600,15 @@ body {
   border: 1px solid rgba(84,82,36,0.36);
 }
 
+/* The same type badge inside an open study, beside its title (Study page,
+   Library reader, Teacher pane, shared study). The slot holds nothing until the
+   study is shown, so an empty one takes no room. */
+.guide-type-badge-slot { display: inline-flex; align-items: center; }
+.guide-type-badge-slot:empty { display: none; }
+.guide-header-bar { flex-wrap: wrap; row-gap: 6px; }
+.teacher-type-badge,
+.shared-study-type-badge { margin-top: 6px; }
+
 .tier-badge-main {
   font-size: 0.78rem;
   background: rgba(160,132,92,0.12);

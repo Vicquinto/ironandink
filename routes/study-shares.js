@@ -509,15 +509,17 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
       <div class="page-header">
         <p class="teacher-topbar-label">Shared study</p>
         <h2 class="page-title">${escapeHtml(study.topic || 'Untitled study')}</h2>
+        <span class="guide-type-badge-slot shared-study-type-badge" id="sharedStudyTypeBadge"></span>
         <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')} with their Study Notes. Read only.</p>
         <a class="sn-link" href="${escapeHtml(base)}">Back to the Study Notes</a>
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,
-    scripts: `<script src="/js/render-markdown.js?v=2"></script>
+    scripts: `<script src="/js/study-badges.js?v=5"></script>
+<script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/opposing-views.js?v=2"></script>
 <script>window.SHARED_STUDY_BOOT = ${inlineJson({ content: study.content || '', studyType: study.studyType || null })};</script>
-<script src="/js/shared-study.js?v=1"></script>`,
+<script src="/js/shared-study.js?v=2"></script>`,
   }));
 });
 

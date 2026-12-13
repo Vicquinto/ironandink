@@ -33,6 +33,7 @@
   const guideArea       = document.getElementById('guideArea');
   const guideTitle      = document.getElementById('guideTitle');
   const guideBadge      = document.getElementById('guideBadge');
+  const guideTypeBadge  = document.getElementById('guideTypeBadge');
   const guideBody       = document.getElementById('guideBody');
   const saveLibraryBtn  = document.getElementById('saveLibraryBtn');
   const dismissGuideBtn = document.getElementById('dismissGuideBtn');
@@ -988,6 +989,8 @@
 
       guideTitle.textContent   = data.topic;
       guideBadge.textContent   = data.translation || 'ASV';
+      // The study's type, as the Library card shows it (shared study-badges.js).
+      if (guideTypeBadge) guideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(currentGuide.studyType) : '';
       guideBody.innerHTML      = renderMarkdown(data.content);
       window.enhanceFurtherStudies(guideBody);
       // Opposing Views: Part 1 note, Part 2 Hide/Show, and the Writing link

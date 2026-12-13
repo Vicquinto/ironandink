@@ -491,6 +491,7 @@
     if (communityReadBadges) {
       communityReadBadges.innerHTML =
         '<span class="study-card-translation">' + esc(s.translation || 'ASV') + '</span>' +
+        ' ' + studyTypeBadge(s.studyType) +
         (s.studyLevel ? ' ' + studyLevelBadge(s.studyLevel) : '');
     }
     setReaderArticleSections(false);   // studies have no Amen / comments

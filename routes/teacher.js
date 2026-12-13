@@ -486,6 +486,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
     topic:       study.topic,
     content:     study.content,
     translation: study.translation || 'ASV',
+    studyType:   study.studyType || null,
     sections:    sessionSections(saved, study),
     kind,
     entry:       { mode, section, resume: req.query.resume === '1' },
@@ -504,6 +505,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
         <div class="teacher-topbar-meta">
           <span class="teacher-topbar-label">${modeLabel}</span>
           <h2 class="teacher-topbar-title" id="teacherStudyTitle">${escapeHtml(study.topic)}</h2>
+          <span class="guide-type-badge-slot teacher-type-badge" id="teacherStudyTypeBadge"></span>
         </div>
         <div class="teacher-topbar-links">
           <a class="sn-link" href="/study-notes/${escapeHtml(encodeURIComponent(study.id))}">Study Notes</a>
@@ -627,12 +629,13 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
     activeSection: 'teacher',
     title: 'Study with a Teacher',
     content,
-    scripts: `<script src="/js/render-markdown.js?v=2"></script>
+    scripts: `<script src="/js/study-badges.js?v=5"></script>
+<script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=11"></script>
 <script src="/js/teacher-points.js?v=1"></script>
-<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=91"></script>
+<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script>
 <script>window.TEACHER_BOOT = ${inlineJson(boot)};</script>
-<script src="/js/teacher.js?v=19"></script>`,
+<script src="/js/teacher.js?v=20"></script>`,
   }));
 });
 
