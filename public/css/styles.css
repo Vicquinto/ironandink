@@ -8788,47 +8788,53 @@ a.teacher-review-outside { font-style: italic; text-decoration: underline; }
    font-size is the A-/A/A+ zoom (PFONT_*), everything readable inside is
    em-based so it scales together, and the header stays rem-sized. */
 /* Two separate tools side by side, each a .plan-bar-group: the button with
-   its own caption centered beneath it. Each column is about a button wide
-   (captions wrap inside it), the pair sits left-aligned with a modest gap, and
-   the columns wrap to a stack (button, caption, button, caption) when the row
-   can't hold both. */
+   its own caption left-aligned beneath it. Each button is only as wide as its
+   text; the group's one column is the button's width (or a little more, up to
+   11.5rem, so a caption reads in two lines rather than four), and the caption
+   wraps inside it. The pair sits left-aligned with a small gap and wraps to a
+   second row when the line can't hold both — never stretching to full width. */
 .study-plan-bar {
   display: flex;
   align-items: flex-start;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 16px 24px;
+  gap: 12px 18px;
   margin-bottom: 14px;
 }
 .plan-bar-group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  flex: 0 1 240px;
+  display: grid;
+  grid-template-columns: minmax(min-content, 11.5rem);
+  justify-items: start;
+  text-align: left;
+  gap: 5px;
+  flex: 0 0 auto;
   max-width: 100%;
   min-width: 0;
 }
-/* Both buttons share one size: the lighter .btn-warm look (1px border, 4px
-   radius, 0.9rem), equal padding and icon spacing, and one min-width so the
-   pair is equal width. Only the colour differs. */
+/* Both buttons share one look: the lighter .btn-warm shape (1px border, 4px
+   radius), sized to their text — no fixed or minimum width. Only the colour
+   differs. */
 .plan-study-btn,
 .ideas-toggle-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: min(200px, 100%);
-  padding: 11px 20px;
+  gap: 7px;
+  padding: 7px 14px;
   border-width: 1px;
   border-style: solid;
   border-radius: 4px;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   line-height: 1.2;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+/* Phones: a comfortable tap height, still only as wide as the text. */
+@media (max-width: 600px) {
+  .plan-study-btn,
+  .ideas-toggle-btn { min-height: 40px; }
 }
 /* "Plan a Study": an outlined secondary button (the .btn-warm shape) in oxblood,
-   the same size as Study Ideas beside it (shared rule above), but never
+   the same shape as Study Ideas beside it (shared rule above), but never
    filled — Generate Study stays the one filled oxblood primary. Hover and the
    open state get a light gold tint on the parchment, no dark fill. */
 .plan-study-btn {
@@ -8846,9 +8852,11 @@ a.teacher-review-outside { font-style: italic; text-decoration: underline; }
 .plan-study-btn:focus-visible { outline: 2px solid #B38C33; outline-offset: 2px; }
 .plan-study-icon { font-size: 1.05em; line-height: 1; }
 .plan-study-hint {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  line-height: 1.3;
   font-style: italic;
   color: var(--warm-brown);
+  padding-left: 1px;
 }
 .study-creator { min-width: 0; }
 
@@ -9330,7 +9338,7 @@ a.sm-book-tile.is-studied.is-filtered-out {
 
 /* ─── STUDY IDEAS (study page + Library) ──────────────────────────────────────
    The member's private list of studies to do later (study-ideas.js), opened
-   from the button beside Plan a Study. A quiet .btn-warm toggle, the same size
+   from the button beside Plan a Study. A quiet .btn-warm toggle, the same shape
    as Plan a Study (shared rule above); Generate Study stays the one filled
    primary. */
 .ideas-toggle-btn:hover,
