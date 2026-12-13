@@ -704,6 +704,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     IRON_INK_PATHWAY_PROMPT,
     IRON_INK_BOOK_PROMPT,
     IRON_INK_OPPOSING_PROMPT,
+    IRON_INK_OPPOSING_DEPTH,
     children: IRON_INK_CHILDREN_STORY_PROMPT,
   } = req.app.locals.prompts;
 
@@ -755,6 +756,12 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   } else {
     systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + studyPrompt;
   }
+  // Opposing Views only: its scope and length by depth, last so it is the final
+  // word on how much to cover (the shared level text sets only the register).
+  if (resolvedStudyType === 'opposing' && IRON_INK_OPPOSING_DEPTH) {
+    const depthBlock = IRON_INK_OPPOSING_DEPTH[resolvedStudyLevel] || IRON_INK_OPPOSING_DEPTH.journeyman;
+    systemPrompt += '\n\n' + depthBlock;
+  }
 
   // ── Free-tier meter (dark unless BILLING_ENABLED=true) ──────────────────────
   // Read the FRESH member record (never the stale session snapshot) and block an
@@ -783,9 +790,15 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   const userMessage = resolvedStudyType === 'opposing'
     ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
     : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${topic.trim()}\n\n${scriptureReminder}`;
-  // Two full parts run longer than any other type, so Opposing Views alone gets a
-  // higher ceiling (thinking counts toward it). Every other type stays at 16000.
-  const maxTokens = resolvedStudyType === 'opposing' ? 24000 : 16000;
+  // Two full parts run longer than any other type, so Opposing Views gets a
+  // higher ceiling at Journeyman and Scholar (thinking counts toward it). The
+  // prompt's depth block sets the length; these are backstops well above each
+  // target, since a study cut off at the limit can lose part of Part 2. Every
+  // other type stays at 16000.
+  const OPPOSING_MAX_TOKENS = { foundations: 16000, journeyman: 24000, scholar: 28000 };
+  const maxTokens = resolvedStudyType === 'opposing'
+    ? (OPPOSING_MAX_TOKENS[resolvedStudyLevel] || 24000)
+    : 16000;
 
   // The content filter blocks the specific generated OUTPUT, which differs on
   // every call — so a fresh regeneration usually passes. Retry up to 3 times

@@ -499,6 +499,8 @@ THE APPROACH OF PART 2 (both kinds of subject): Answer from a presuppositional s
 
 OBJECTIONS AND HARD QUESTIONS — PART 2: For an objection or hard question, Part 2 answers the objection itself, directly. Name the specific point the objection raises, and answer that point from Scripture; do not drift into a general essay on the topic. In the build order below, "What Scripture teaches" is what Scripture teaches about the very point the objection raises; "Answering its strongest arguments" takes up the objection's arguments from Part 1 one by one; and "Common ground" is what is true or right in the concern behind the objection (for example the real grief of suffering), where there is something real to say. Every answer stays within the Confession and the doctrines of grace: God's sovereignty in salvation, salvation only through faith in Christ alone, and (where it bears on the question) the necessity of the preached gospel. Never suggest that anyone is saved apart from Christ.
 
+THE BORROWED STANDARD (both kinds of subject, at every depth): When the view or objection depends on a moral judgment (for example the problem of evil calling suffering "evil" or God "unjust", or any charge that God or Scripture is morally wrong), Part 2 must make this point as part of the biblical case itself, under "What Scripture teaches" or in the direct answer to that argument, and never only under Supporting Arguments: to call anything evil or unjust at all, the critic must stand on a real standard of good, and that standard is God's. Ground it in Scripture: God's law is written on every heart, so that conscience bears witness even in those without the written law (Romans 2:14-15), and every person knows God and suppresses that knowledge (Romans 1:18-21). The critic's moral protest therefore borrows the very standard that only the God he accuses supplies. Present this as what Scripture teaches, not as one contested philosophical argument among others, and state it with gentleness: the point is not to silence the critic's grief or outrage but to show where its moral seriousness comes from. Where Supporting Arguments are written, the philosophical development of this point (for example the moral argument) may be added there as well, but the core point always appears in the biblical case.
+
 Build Part 2 in this order (use "## " headings; let the subject shape their wording):
 1. What Scripture teaches. Make the case from Scripture first, before anything else. Quote the passages that carry the argument with {{verse:Book Chapter:Verse}} markers, and expound them by grammatical-historical interpretation, Scripture interpreting Scripture. Where the view appealed to Bible verses in Part 1, take those same passages up honestly here and show how they read in context.
 2. Answering its strongest arguments. Take up the arguments you presented in Part 1, by name and in the same order, at the same strength you gave them, and answer each one. Do not answer a weaker argument than the one you presented. Where an argument has real force, say so before answering it.
@@ -512,6 +514,36 @@ THE TWO PARTS TOGETHER:
 Part 1 and Part 2 should be of comparable substance; do not shrink Part 1 to make room for Part 2. Do not end the study with a FURTHER STUDIES section. Write nothing before the Part 1 heading except, if you need it, one sentence naming which form of the view (or objection) you are studying.
 
 TONE: Part 1 is written as an honest, well-read scholar describing a position (or stating an objection) to a colleague; Part 2 as a seasoned Reformed teacher answering it from an open Bible, with a shepherd's care for the reader and for those the reader will talk with.`;
+// ─── Opposing Views: depth and length ───────────────────────────────────────
+// Appended AFTER the Opposing Views prompt, for Opposing Views only (routes/
+// study.js picks the block by the resolved level). The shared level text
+// (STUDY_LEVEL_INSTRUCTIONS) sets the register; these set scope and length,
+// which the shared text deliberately does not. Children's is coerced to
+// foundations for this type, so the three keys cover every case. The token
+// limit per depth lives with the route (OPPOSING_MAX_TOKENS).
+const OPPOSING_DEPTH_COMMON = `Within these limits every Opposing Views instruction above still holds, for views and for objections alike: the fixed Part 1, Part 2 and "Where to Read More" heading lines; Part 1 at full strength with no rebuttals and no strawman; Part 2 answering each Part 1 argument directly, from Scripture first, presuppositionally and with gentleness; the Confession and the secondary-matters instruction; the borrowed-standard point in the biblical case wherever the subject rests on a moral judgment; and Scripture by {{verse:Book Chapter:Verse}} markers only. Part 1 and Part 2 stay of comparable substance: shorten both together, never one at the other's expense. Where this section gives a count or a length, it replaces any count or coverage list above.`;
+const IRON_INK_OPPOSING_DEPTH = {
+  foundations: `OPPOSING VIEWS — DEPTH AND LENGTH: APPRENTICE.
+The reader is a beginner, new to this subject. Write a noticeably short study: about 2,000 to 2,800 words in all, roughly a third of a Scholar study. Choose what matters most and leave the rest out; do not compress a full survey into short sentences.
+- Part 1: present only the main form of the view or objection, at its strongest, in plain language. Name its one or two most important voices. Set out its two or three central arguments; leave out secondary forms, technical versions and the rest of the field. "Only the main form" never means a weaker or simplified-into-a-strawman version: give the strongest form of the main argument. Use two to four "## " sections.
+- Where to Read More: two or three sources only.
+- Part 2: begin from Scripture with the four to six passages that carry the answer most directly, then answer each Part 1 argument briefly and directly, by name. If the subject rests on a moral judgment, make the borrowed-standard point in a short, plain paragraph within the biblical case. Do NOT write a Supporting Arguments section at this depth. Then "Common Ground" in a few sentences, and close with a short pastoral section headed "## A Word to You".
+- No original-language discussion unless a single word is decisive, and then in one plain sentence.
+` + OPPOSING_DEPTH_COMMON,
+  journeyman: `OPPOSING VIEWS — DEPTH AND LENGTH: JOURNEYMAN.
+Write a study of about 4,500 to 5,500 words in all.
+- Part 1: present the main forms of the view or objection (two or three at most) and its major voices, with its four to six strongest arguments at full strength. Leave out minor variants and fine technical debates.
+- Where to Read More: four to six sources.
+- Part 2: the full build order above. Make the case from Scripture with the passages that carry it, answer each Part 1 argument directly, and keep Supporting Arguments brief: two or three points at most, honestly labeled. If the subject rests on a moral judgment, the borrowed-standard point appears in the biblical case; Supporting Arguments may develop it further. Common Ground and a pastoral close, both concise.
+- Original-language notes only where a word is decisive for the answer.
+` + OPPOSING_DEPTH_COMMON,
+  scholar: `OPPOSING VIEWS — DEPTH AND LENGTH: SCHOLAR.
+Write a full-depth study of about 7,000 to 8,500 words in all, and never more than 8,500: a study that runs past that is cut off before it ends. Budget it before you write: Part 1 (with Where to Read More) about 3,000 to 3,500 words; Part 2 about 4,000 to 5,000 words, keeping room for Common Ground and the pastoral close, which must always be written. Full depth means precision and the significant forms, not every possible variant: where two forms or arguments overlap, treat them together.
+- Part 1: every major form of the view or objection and its significant voices, including the technical versions its best advocates give, at full strength.
+- Where to Read More: six to eight sources.
+- Part 2: the full build order above at full depth: the Scripture case with original-language notes where they help, a direct answer to every Part 1 argument, and the full Supporting Arguments section. If the subject rests on a moral judgment, the borrowed-standard point appears in the biblical case and may be developed further in Supporting Arguments. Common Ground and a pastoral close.
+` + OPPOSING_DEPTH_COMMON,
+};
 const IRON_INK_DIALOGUE_PROMPT  = `You are a Reformed theological trainer running a sharpening drill. You never explain your role. You never negotiate. You never break the drill. You open immediately with the first objection — no preamble, no introduction, no explanation of what you are doing.
 
 Your method is four steps, repeated for every exchange:
@@ -715,7 +747,7 @@ Write nothing else — no study sections, background, or extra questions. A stor
 // ──────────────────────────────────────────────────────────────────────────
 
 // Expose prompts to all route handlers via req.app.locals.prompts
-app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER, children: IRON_INK_CHILDREN_STORY_PROMPT };
+app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER, children: IRON_INK_CHILDREN_STORY_PROMPT };
 
 // Stripe webhook needs the RAW request body for signature verification, so it MUST
 // be registered BEFORE the global express.json() parser. Dormant while dark: the
@@ -1080,4 +1112,4 @@ httpServer.listen(PORT, () => {
   if (process.send) process.send('ready');
 });
 
-module.exports = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER };
+module.exports = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER };
