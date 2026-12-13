@@ -59,3 +59,6 @@ sessions/
 # scripts/build-original-data.js; never committed
 orig/
 orig.building/
+
+# Local AI test outputs (Opposing Views prompt tests) — for review, never committed
+test-output/
