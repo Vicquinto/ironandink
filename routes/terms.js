@@ -60,9 +60,8 @@ router.get('/terms', (req, res) => {
         joining and your agreement with the doctrinal commitments the Service is built around. We may grant,
         decline, or revoke access at our discretion, including where we believe an account is being used in
         a way inconsistent with the purpose and doctrinal character of the community. You must be at least
-        18 years old to create an account. Studies written for children are intended to be selected and used
-        by a parent or guardian on a child&rsquo;s behalf; they are not a service offered directly to
-        children.
+        18 years old to create an account. Iron &amp; Ink is written for adults. Reading levels describe how
+        studies are worded, not the age of our members.
       </p>
 
       <div class="copy-section-heading">3. Your account</div>

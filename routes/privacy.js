@@ -108,10 +108,8 @@ router.get('/privacy', (req, res) => {
       </p>
 
       <p class="copy-body">
-        <strong>8. Children&rsquo;s privacy.</strong> Iron &amp; Ink accounts are for adults. While the
-        platform can generate children&rsquo;s Bible studies, those are created by adult members for use
-        with their own families &mdash; children do not create accounts, and we do not knowingly collect
-        personal information from children.
+        <strong>8. Children&rsquo;s privacy.</strong> Iron &amp; Ink accounts are for adults. Children do not
+        create accounts, and we do not knowingly collect personal information from children.
       </p>
 
       <p class="copy-body">

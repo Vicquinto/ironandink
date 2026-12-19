@@ -113,25 +113,11 @@ ${planSection}
     <div class="settings-section" id="study-preferences">
       <div class="settings-section-title">Study Preferences</div>
       <form id="prefsForm">
-        <div class="form-group">
-          <label class="form-label">Preferred Bible Translation</label>
-          <select class="form-select" id="bibleTranslation" disabled>
-            <option value="ASV" selected>ASV — American Standard Version (1901)</option>
-          </select>
-          <p class="form-hint" style="margin-top:0.4rem;font-size:0.85rem;color:var(--text-muted);">Study Scripture is served as the verified public-domain ASV, inserted by the system.</p>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Default Writing Tier</label>
-          <select class="form-select" id="defaultWritingTier">
-            <option value="tier1"${sel(s.defaultWritingTier, 'tier1')}>Tier 1 — I&#39;ll write it</option>
-            <option value="tier2"${sel(s.defaultWritingTier, 'tier2')}>Tier 2 — Let&#39;s write it together</option>
-            <option value="tier3"${sel(s.defaultWritingTier, 'tier3')}>Tier 3 — Write it for me</option>
-          </select>
-        </div>
         <!-- The member's two levels (lib/member-levels.js). Set here and only
              here; studies, the highlight panel, Plan a Study, Dialogue, Writing
              and Teacher all read them. Old saved values show as what they mean
-             now: "children" as Apprentice, "match"/missing as High school. -->
+             now: "children" as Apprentice; "middle", "match" or missing as High
+             school. -->
         <div class="settings-level-pair">
           <div class="form-group">
             <label class="form-label" for="studyLevel">Study Level</label>
@@ -145,12 +131,26 @@ ${planSection}
           <div class="form-group">
             <label class="form-label" for="readingLevel">Reading Level</label>
             <select class="form-select" id="readingLevel" aria-describedby="readingLevelHint">
-              <option value="middle"${sel(readingLevel, 'middle')}>Middle school</option>
               <option value="high"${sel(readingLevel, 'high')}>High school</option>
               <option value="college"${sel(readingLevel, 'college')}>College</option>
             </select>
             <p class="form-hint settings-level-hint" id="readingLevelHint">How studies and explanations are worded for you.</p>
           </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Preferred Bible Translation</label>
+          <select class="form-select" id="bibleTranslation" disabled>
+            <option value="ASV" selected>NASB: New American Standard Bible (1995)</option>
+          </select>
+          <p class="form-hint" style="margin-top:0.4rem;font-size:0.85rem;color:var(--text-muted);">Scripture is inserted by the system from the verified NASB 1995, with the ASV (1901) as a backup.</p>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Default Writing Tier</label>
+          <select class="form-select" id="defaultWritingTier">
+            <option value="tier1"${sel(s.defaultWritingTier, 'tier1')}>Tier 1 — I&#39;ll write it</option>
+            <option value="tier2"${sel(s.defaultWritingTier, 'tier2')}>Tier 2 — Let&#39;s write it together</option>
+            <option value="tier3"${sel(s.defaultWritingTier, 'tier3')}>Tier 3 — Write it for me</option>
+          </select>
         </div>
         <div class="settings-save-row">
           <button class="btn-primary" type="submit">Save Preferences</button>

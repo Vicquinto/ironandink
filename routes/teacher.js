@@ -633,7 +633,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
     activeSection: 'teacher',
     title: 'Study with a Teacher',
     content,
-    scripts: `<script src="/js/study-badges.js?v=6"></script>
+    scripts: `<script src="/js/study-badges.js?v=7"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=11"></script>
 <script src="/js/teacher-points.js?v=1"></script>

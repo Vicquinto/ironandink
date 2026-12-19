@@ -145,7 +145,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
 
       <div id="adminTabDevotionals" class="admin-tab-content" style="display:none;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
-          <p style="font-size:0.82rem; color:var(--dark-cream); line-height:1.5; margin:0; max-width:60ch;">Archived daily devotionals. Scripture in newly generated devotionals is verified ASV; older entries generated before that change may contain unverified text and can be deleted here. Deleting today's entry lets it regenerate as ASV.</p>
+          <p style="font-size:0.82rem; color:var(--dark-cream); line-height:1.5; margin:0; max-width:60ch;">Archived daily devotionals. Scripture in newly generated devotionals is verified text inserted by the system (NASB 1995, with the ASV as a backup); older entries generated before that change may contain unverified text and can be deleted here. Deleting today's entry lets it regenerate.</p>
           <button class="btn-discard" id="devotionalsClearAllBtn" style="white-space:nowrap;">Clear all</button>
         </div>
         <div id="devotionalsList" class="article-list-container"></div>
@@ -254,7 +254,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     title:         'Admin Panel',
     content,
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
-<script src="/js/study-badges.js?v=6"></script>
+<script src="/js/study-badges.js?v=7"></script>
 <script src="/js/article-html.js?v=2"></script>
 <script src="/js/admin.js?v=26"></script>
 <script>

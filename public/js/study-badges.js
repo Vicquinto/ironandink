@@ -32,12 +32,14 @@
     return '<span class="study-level-badge study-level-badge-' + level + '">' + label + '</span>';
   };
 
-  // Reading level (how the study was worded: middle / high / college, saved on the
-  // study when it was generated; lib/reading-level.js). A small plain label, not
-  // a pill or a reward. Nothing for a missing/unknown value, so a Children's
-  // story or any study made before reading levels shows no label.
+  // Reading level (how the study was worded: high / college, saved on the study
+  // when it was generated; lib/reading-level.js). A small plain label, not a
+  // pill or a reward. A "middle" saved before Middle school was removed reads as
+  // High school. Nothing for a missing/unknown value, so a Children's story or
+  // any study made before reading levels shows no label.
   global.studyReadingLevelLabel = function studyReadingLevelLabel(level) {
-    var labels = { middle: 'Middle school reading level', high: 'High school reading level', college: 'College reading level' };
+    if (level === 'middle') level = 'high';
+    var labels = { high: 'High school reading level', college: 'College reading level' };
     var label  = Object.prototype.hasOwnProperty.call(labels, level) ? labels[level] : '';
     if (!label) return '';
     return '<span class="study-reading-level">' + label + '</span>';

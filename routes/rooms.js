@@ -128,7 +128,7 @@ router.get('/rooms', requireAuth, (req, res) => {
     activeSection: 'rooms',
     title:         'Live Study Rooms',
     content,
-    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson((req.session.user && req.session.user.settings && req.session.user.settings.studyLevel) || 'journeyman')};</script><script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=7"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>`,
+    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=7"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=7"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>`,
   }));
 });
 
@@ -288,7 +288,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
       });
     }
   </script>
-  <script src="/js/study-badges.js?v=6"></script>
+  <script src="/js/study-badges.js?v=7"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
   <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>`,
@@ -380,7 +380,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
     window.ROOM_CHAT        = ${inlineJson(room.chat || [])};
     window.IS_ADMIN         = ${getIsAdmin(req)};
   </script>
-  <script src="/js/study-badges.js?v=6"></script>
+  <script src="/js/study-badges.js?v=7"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
   <script src="/js/room.js?v=26"></script>

@@ -110,7 +110,7 @@ router.get('/help', requireAuth, (req, res) => {
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Reading level</span>
-            <span class="welcome-feature-desc">How studies and explanations are worded for you: Middle school, High school or College. It changes the words and sentences, never the theology. You can mix them, for example Journeyman with Middle school wording.</span>
+            <span class="welcome-feature-desc">How studies and explanations are worded for you: High school or College. High school is clear, natural English for adults who don't want college-level writing; College uses full theological vocabulary. It changes the words and sentences, never the theology. You can mix them, for example Scholar with High school wording.</span>
           </li>
         </ul>
         <p class="copy-body">The Study page shows both under the topic box, with a link to change them in Settings. Explore studies have no study level, so only the reading level applies there. Answers in the highlight panel (Define, Explore, Ask and Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;T) follow your reading level on every page; dictionary entries and Scripture are always shown word for word. An open study shows the reading level it was written at.</p>

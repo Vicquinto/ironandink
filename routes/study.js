@@ -9,8 +9,6 @@ const { injectWithAttribution, NASB_ATTRIBUTION } = require('../lib/asv');
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements, recordStudy } = require('../lib/entitlements');
 const { aiLimiter } = require('../middleware/rateLimit');
-// data/childrens-stories.js (the Children's story shelf) is retired with
-// Children's stories and no longer loaded; the file is kept, unused.
 const { OFFERED_TYPES, DEFAULT_STUDY_TYPE, offeredTypeKey, DEFAULT_WAIT_NOTE } = require('../lib/study-types');
 const { tagStudy, rememberGeneratedMap } = require('../lib/study-map');
 const { ideaOptions } = require('./study-ideas');
@@ -38,9 +36,6 @@ const STUDY_LEVEL_INSTRUCTIONS = {
   foundations: "WRITING REGISTER: FOUNDATIONAL. Write for a reader who is new to this topic, in patient, accessible prose that explains its reasoning step by step rather than assuming familiarity with how these arguments typically run. TERMINOLOGY: assume very little theological vocabulary — nearly every specialized term (theological, confessional, or original-language) must be carried in plain language the first time it appears, per the Core Governing Principle; err strongly toward carrying a term rather than assuming it. DEPTH OF ENTRY: teach at the introductory stratum — this is the intro course, not the graduate seminar taught slowly. Assume NO prior theological training. Establish the core, settled doctrine itself: what it is and why it matters. Do NOT open advanced intramural debates, contested edge cases, lapsarian-type controversies, or scholarly nuances that assume a foundation the reader does not yet have — those belong at the Standard and Advanced levels. This is NOT about producing less content or a narrower study: the study is still complete, whole, and satisfying; it simply enters the material at the foundational stratum. RESOLVE WHAT YOU RAISE: whatever hard questions the study does raise must still be fully resolved in-line and never left dangling, per the Core Governing Principle — but at this level, do not RAISE the advanced debates in the first place.",
   journeyman:  "WRITING REGISTER: STANDARD. Write in normal prose for a capable adult reader with some working theological vocabulary and familiarity with how Reformed argumentation typically proceeds. TERMINOLOGY: do NOT assume fluency with confessional or historical-theological shorthand — terms such as 'confessionally Reformed,' 'the affections,' 'federal headship,' 'covenant of grace,' 'common grace,' and similar specialized or confessional language must still be carried plainly the first time they appear, per the Core Governing Principle; these are specialized, not basic. You may move briskly past genuinely common terms, but when in doubt, carry it. DEPTH OF ENTRY: teach at the intermediate stratum. Assume the foundational doctrine is already in place, and build its main contours and most important nuances on top of it: introduce the significant distinctions and debates that matter for a real understanding of the subject — but do not go exhaustively into every scholarly controversy or fine edge case (those belong at the Advanced level). The study remains complete and whole; it simply enters above the introductory stratum. RESOLVE WHAT YOU RAISE: every hard question and objection the study raises must be resolved in-line, never deferred to the reader, per the Core Governing Principle.",
   scholar:     "WRITING REGISTER: ADVANCED. Write in sophisticated prose for a reader comfortable with theological vocabulary, confessional language, and the typical shape of Reformed exegetical and doctrinal argument; you need not pause for common terms. TERMINOLOGY: assume comfort with standard theological, confessional, and exegetical vocabulary, but still carry genuinely rare, technical, or contested terms the first time they appear, per the Core Governing Principle — fluency is not omniscience. DEPTH OF ENTRY: teach at the advanced stratum — the graduate seminar. Assume the foundation and the main contours are already known, and go to the full depth of the subject: the intramural debates, the historical development, the contested edges, and the hard nuances. RESOLVE WHAT YOU RAISE: every hard question and objection the study raises must be resolved in-line, never deferred to the reader, per the Core Governing Principle.",
-  // RETIRED with Children's stories (December 19, 2026): never used for a new
-  // study. A saved "children" setting now means Apprentice (lib/member-levels.js).
-  children:    "WRITING REGISTER: CHILDREN'S STORY. Write for a young child (roughly ages 4 to 10) as a warm, gentle storyteller — but the full story-mode instructions govern this level and are supplied separately.",
 };
 
 const CATEGORIES = [
@@ -353,7 +348,7 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=39"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
+    scripts: `<script src="/js/study-badges.js?v=7"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=39"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
@@ -676,8 +671,6 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     IRON_INK_OPPOSING_DEPTH,
     IRON_INK_READING_LEVEL,
   } = req.app.locals.prompts;
-  // The children's story prompt (IRON_INK_CHILDREN_STORY_PROMPT) is retired:
-  // nothing here reads it, whatever level is sent.
 
   // Study-type → prompt map. Doctrinal is the default (unchanged legacy behavior).
   const STUDY_TYPE_PROMPTS = {

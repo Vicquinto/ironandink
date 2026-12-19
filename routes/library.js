@@ -195,7 +195,7 @@ router.get('/library', requireAuth, (req, res) => {
     activeSection: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=7"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -218,7 +218,7 @@ router.post('/api/library/save', requireAuth, (req, res) => {
     : (tags || '').split(',').map(t => t.trim()).filter(Boolean);
 
   const userSettings = req.session.user && req.session.user.settings;
-  const validLevels  = ['children', 'foundations', 'journeyman', 'scholar'];
+  const validLevels  = ['foundations', 'journeyman', 'scholar'];
   // The shared type list (lib/study-types.js), so a new type can never be
   // silently saved as 'doctrinal' again.
   const validTypes   = TYPE_KEYS;
@@ -261,15 +261,19 @@ router.post('/api/library/save', requireAuth, (req, res) => {
     translation: translation || 'ASV',
     tags:        parsedTags,
     rating:      Math.min(5, Math.max(0, parseInt(rating) || 0)),
-    studyLevel:  validLevels.includes(studyLevel)
-      ? studyLevel
-      : memberStudyLevel(userSettings),
+    // A new study is never a children's story: "children" saves as
+    // Apprentice (Children's stories were removed).
+    studyLevel:  studyLevel === 'children'
+      ? 'foundations'
+      : validLevels.includes(studyLevel)
+        ? studyLevel
+        : memberStudyLevel(userSettings),
     studyLength: ['Short', 'Standard', 'Deep'].includes(studyLength) ? studyLength : 'Short',
     studyType:   resolvedType,                // branches can never be 'explore' (coerced above)
-    // Reading level actually used (middle / high / college; lib/reading-level.js).
-    // Stored only when it is one of those: a Children's story, or any study
-    // made before reading levels, has no field and shows no label.
-    ...(isReadingLevel(req.body.readingLevel) && studyLevel !== 'children' ? { readingLevel: req.body.readingLevel } : {}),
+    // Reading level actually used (high / college; lib/reading-level.js).
+    // Stored only when it is one of those: any study made before reading
+    // levels has no field and shows no label.
+    ...(isReadingLevel(req.body.readingLevel) ? { readingLevel: req.body.readingLevel } : {}),
     parentId,                                 // id of the study this branched from; null if not a branch
     rootId,                                   // id of the tree root for this branch; null if not a branch
     sourcePrompt,                             // exact Further-Studies prompt text this branched from; null if not a prompt-branch

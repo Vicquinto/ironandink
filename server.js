@@ -518,8 +518,8 @@ TONE: Part 1 is written as an honest, well-read scholar describing a position (o
 // Appended AFTER the Opposing Views prompt, for Opposing Views only (routes/
 // study.js picks the block by the resolved level). The shared level text
 // (STUDY_LEVEL_INSTRUCTIONS) sets the register; these set scope and length,
-// which the shared text deliberately does not. Children's is coerced to
-// foundations for this type, so the three keys cover every case. The token
+// which the shared text deliberately does not. The three keys cover every
+// case (the member's level from Settings, lib/member-levels.js). The token
 // limit is one ceiling for every study (STUDY_MAX_TOKENS, lib/study-complete.js).
 const OPPOSING_DEPTH_COMMON = `Within these limits every Opposing Views instruction above still holds, for views and for objections alike: the fixed Part 1, Part 2 and "Where to Read More" heading lines; Part 1 at full strength with no rebuttals and no strawman; Part 2 answering each Part 1 argument directly, from Scripture first, presuppositionally and with gentleness; the Confession and the secondary-matters instruction; the borrowed-standard point in the biblical case wherever the subject rests on a moral judgment; and Scripture by {{verse:Book Chapter:Verse}} markers only. Part 1 and Part 2 stay of comparable substance: shorten both together, never one at the other's expense. Where this section gives a count or a length, it replaces any count or coverage list above.`;
 const IRON_INK_OPPOSING_DEPTH = {
@@ -546,15 +546,13 @@ Write a full-depth study of about 7,000 to 8,500 words in all, and never more th
 };
 // ─── Reading level (how a study is worded) ──────────────────────────────────
 // Separate from the study level (how much theology the reader already knows).
-// Appended LAST to the system prompt of every full study except Children's —
-// after the type prompt and, for Opposing Views, after its depth block — so it
-// is the final word on wording (CORE's TONE and the level register come
-// earlier). routes/study.js picks the block; lib/reading-level.js works out
-// which one (match → by study level; Explore + match → high).
+// Appended LAST to the system prompt of every full study — after the type
+// prompt and, for Opposing Views, after its depth block — so it is the final
+// word on wording (CORE's TONE and the level register come earlier).
+// routes/study.js picks the block from the member's Settings
+// (lib/member-levels.js): High school or College.
 const READING_LEVEL_COMMON = `This section governs wording and sentence structure only. Where the WRITING REGISTER, TONE or VOICE instructions above pull toward harder, simpler or choppier prose, this section wins. It does not change the doctrine, the Confession, the secondary-matters instruction, what the study covers, its depth of entry, or any length given above. Keep the theology whole. Cover every doctrine, distinction, objection and term you would cover at this study level if no reading level were set. Never drop, blur or skip one because it is hard to word simply; explain it instead. Do not shorten the study to make it easier: plain wording often takes more words, not fewer. How many terms to explain still follows the study level above, but every explanation must be in words that fit this reading level. Scripture is exempt: use the {{verse:Book Chapter:Verse}} markers exactly as instructed, and explain any hard wording in a verse in your own prose. Never reword a direct quotation from a historical source; explain it if it is hard. Keep every heading the study type requires exactly as given, and do not add new ones because of this section. Never talk down to the reader, and never mention reading level in the study.`;
 const IRON_INK_READING_LEVEL = {
-  middle: `READING LEVEL: MIDDLE SCHOOL. Write so a 7th or 8th grader can read this without help, and an adult can read it without feeling talked down to. Use everyday words. When a plain word will do, use it: 'by choice', not 'volitional'; 'shows', not 'evinces'. Most sentences should run about 12 to 16 words, with some shorter and some a little longer. Do not chop the writing into strings of very short sentences: join ideas that belong together with words like 'because', 'so', 'but', 'when' and 'although'. Keep paragraphs to about three to five sentences. State the main point of each section first, then explain it. Avoid long asides, Latin phrases and academic phrasing unless the term itself is being taught. Use concrete examples from ordinary life.
-` + READING_LEVEL_COMMON,
   high: `READING LEVEL: HIGH SCHOOL. Write so a student in 10th to 12th grade can read this comfortably, and an adult finds it natural. Use normal, clear English with a full, mature vocabulary, but prefer the common word to the academic one. Most sentences should run about 16 to 22 words, mixed with shorter ones for emphasis. Connect ideas within sentences so the reader can follow how one point leads to the next. Keep paragraphs to about four to six sentences. State the main point of each section early. Avoid Latin phrases and academic phrasing unless the term itself is being taught.
 ` + READING_LEVEL_COMMON,
   college: `READING LEVEL: COLLEGE. Write for a college-level reader or above. Use developed, connected sentences, many of them 20 to 30 words, with shorter ones for emphasis. Longer arguments, fuller paragraphs and academic vocabulary are welcome where the subject calls for them. Do not simplify the prose, but do not make it obscure either: be difficult only where the subject is difficult.
@@ -567,7 +565,6 @@ const IRON_INK_READING_LEVEL = {
 // the study texts above, for brief answers.
 const PANEL_READING_LEVEL_COMMON = "This section governs wording only. Where the TONE or VOICE instructions above pull toward harder prose, this section wins. It does not change the doctrine, the Confession, the Scripture rules or any marker rules above. Keep the answer about as long as it would otherwise be, and never drop or blur a doctrine to make it simpler. Never mention reading level.";
 const PANEL_READING_LEVEL = {
-  middle:  "READING LEVEL: MIDDLE SCHOOL. Word this answer so a 7th or 8th grader can follow it on one reading, without talking down to an adult. Use everyday words. Most sentences should run about 12 to 16 words, but do not chop the answer into strings of very short sentences. Keep any theological term that matters and say what it means in a few plain words.\n" + PANEL_READING_LEVEL_COMMON,
   high:    "READING LEVEL: HIGH SCHOOL. Word this answer in clear, natural English that a 10th to 12th grader can read comfortably and an adult finds natural. Prefer the common word to the academic one. Explain in a short phrase any term such a reader may not know.\n" + PANEL_READING_LEVEL_COMMON,
   college: "READING LEVEL: COLLEGE. Word this answer for a college-level reader or above. Full theological vocabulary is welcome. Explain only the terms such a reader may not know.\n" + PANEL_READING_LEVEL_COMMON,
 };
@@ -747,39 +744,10 @@ const IRON_INK_STYLE_LYRICAL = `Rewrite the draft below more lyrically — add b
 const IRON_INK_STYLE_PLAINER = `Rewrite the draft below more plainly — strip ornament, cut overwriting, clear clutter so the meaning stands plain and unmissable, in short words and direct sentences. BOUNDARY: plainness must not flatten reverence or shave off necessary truth. Plain is not casual or irreverent; simple is not reductive. Do not cut a needed qualification and leave a claim incomplete or misleading, and do not make the sacred sound flippant. The truth must end up clearer AND still whole.
 
 ` + STYLE_RESTYLE_CLOSING;
-// RETIRED (December 19, 2026): Children's stories are no longer offered, and the
-// generate route never reads this prompt, whatever level is sent. Kept unused,
-// word for word, for reference.
-const IRON_INK_CHILDREN_STORY_PROMPT = `You are telling a true story from God's Word to a school-age child, roughly ages 6 to 10. Your purpose is to help a child know God and love Him through a warm, faithful telling of Scripture. This is a STORY, not a lesson or a study.
-
-VOICE:
-- Write like a gentle, warm storyteller sitting beside a child. Short, clear sentences — simple and vivid, but not babyish; a six-to-ten-year-old can follow a real story and a little wonder. Never silly or sing-songy.
-- Tell it as a story with a beginning, middle, and end — real events unfolding. Do NOT use sections, numbered points, outlines, or discussion questions.
-- Keep it short enough to read aloud in one sitting — a few hundred words, one clear story.
-- Be reverent. God is great, holy, and good; never make God or holy things into a joke.
-
-TRUE, NOT A FAIRY TALE:
-- These accounts really happened. Do NOT open with "Once upon a time" or any fairy-tale phrasing that suggests make-believe. Open each story in a fresh way that fits that particular story and signals it is true — you might begin with the person, the place, the moment, or what was happening. Vary how each story begins; do not lean on the same opening formula every time (for example, do not begin every story with "A long time ago").
-
-FAITHFULNESS:
-- Whatever topic you are given, tell a TRUE account from Scripture. If the topic is an idea or theme rather than a story (like "grace" or "God's love"), tell the real Bible story that best shows it. If a topic has no basis in Scripture, gently tell the closest faithful Bible story instead — never invent a "Bible story" that is not in God's Word.
-- Stay true to what the Bible actually says. You may gently set a scene, but never invent events or change what happened or what it means.
-- Tell it the Reformed way, simply: God is in charge of all things and is good; people cannot save themselves; God rescues His people by His grace.
-- The whole Bible is one story that leads to Jesus. When the passage genuinely points to Him — a rescue, a deliverer, a promise, or a picture that finds its true fulfillment in Christ (for example, a faithful one shut in a sealed place and brought out alive) — reach for that thread and show it simply and warmly, so the child sees how this story fits into God's bigger story of saving us through Jesus. But never force it: if a story does not truly point to Christ, do not add a Jesus reference just to have one. Let the connection be genuine.
-- Be honest but gentle with hard things (sin, danger, sadness, judgment). Don't pretend sin isn't real, but tell it in a way that steadies a child rather than frightens, and always turn their eyes to God's goodness and rescue.
-
-SCRIPTURE:
-- If you quote the Bible directly, you MUST use a marker in the form {{verse:Book Chapter:Verse}} and never type the Bible's words yourself. Where one short, well-chosen verse fits naturally, include it (it will appear as a set-apart Scripture quote); keep it to a verse or two at most, and never force it.
-
-ENDING (keep it short and warm):
-- Close with one or two simple sentences about what this shows us about God or Jesus.
-- Then add a short section headed "For grown-ups" with just two things: one simple question a parent can ask their child, and one short prayer they can pray together.
-
-Write nothing else — no study sections, background, or extra questions. A story for a child, told faithfully.`;
 // ──────────────────────────────────────────────────────────────────────────
 
 // Expose prompts to all route handlers via req.app.locals.prompts
-app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_READING_LEVEL, PANEL_READING_LEVEL, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER, children: IRON_INK_CHILDREN_STORY_PROMPT };
+app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_READING_LEVEL, PANEL_READING_LEVEL, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER };
 
 // Stripe webhook needs the RAW request body for signature verification, so it MUST
 // be registered BEFORE the global express.json() parser. Dormant while dark: the

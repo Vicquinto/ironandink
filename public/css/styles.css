@@ -494,7 +494,7 @@ body {
 
 .btn-primary:hover { background: #6B4226; }
 
-/* Generate "ready" cue — set when a curated topic or story is loaded into the box
+/* Generate "ready" cue — set when a curated topic is loaded into the box
    but not yet generated. A gentle gold glow (site gold #A0845C = rgb 160,132,92)
    with a brief one-time pulse that settles into a soft resting ring. Noticeable,
    not loud. Removed once generation starts or the user types their own topic. */
@@ -2546,8 +2546,8 @@ body {
   color: var(--text);
   border: 1px solid rgba(160,132,92,0.5);
 }
-/* Children's — story mode. A soft, warm sage-green, distinct from the brown
-   register ladder so a Children's study reads as its own gentle thing. */
+/* Children's stories were removed (December 19, 2026). This badge stays only
+   so a member's saved children's story still shows its badge. */
 .study-level-badge-children {
   background: rgba(122,150,110,0.14);
   color: #4f6b45;

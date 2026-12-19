@@ -153,7 +153,7 @@ router.get('/community', requireAuth, (req, res) => {
         window.IS_ADMIN = ${isAdmin};
         window.CURRENT_USER_ID = ${inlineJson(req.session.userId)};
       </script>
-      <script src="/js/study-badges.js?v=6"></script>
+      <script src="/js/study-badges.js?v=7"></script>
       <script src="/js/article-html.js?v=2"></script>
       <script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script>
       <script src="/js/community.js?v=26"></script>

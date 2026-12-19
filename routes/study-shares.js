@@ -516,7 +516,7 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,
-    scripts: `<script src="/js/study-badges.js?v=6"></script>
+    scripts: `<script src="/js/study-badges.js?v=7"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/opposing-views.js?v=3"></script>
 <script>window.SHARED_STUDY_BOOT = ${inlineJson({ content: study.content || '', studyType: study.studyType || null, readingLevel: study.readingLevel || null })};</script>

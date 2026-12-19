@@ -20,12 +20,12 @@ const WHATS_NEW = [
   {
     date:  'December 19, 2026',
     title: 'Children\'s stories retired',
-    body:  `Not every doctrine can be told faithfully as a story for young children, so we've stopped offering this. Any stories you've saved are still in your Library.`
+    body:  `Iron & Ink is written for adults, so we've stopped offering children's stories. Any you've saved are still in your Library.`
   },
   {
     date:  'December 19, 2026',
     title: 'Choose Your Reading Level',
-    body:  `You now set two things once, in Settings, under Study Preferences. Your study level is how much you already know: Apprentice, Journeyman or Scholar sets how deep a study goes. Your reading level is how studies and explanations are worded for you: Middle school, High school or College. It changes the words and sentences, never the theology. You can mix them, for example a Journeyman study in plain Middle school wording.
+    body:  `You now set two things once, in Settings, under Study Preferences. Your study level is how much you already know: Apprentice, Journeyman or Scholar sets how deep a study goes. Your reading level is how studies and explanations are worded for you: High school or College. High school is clear, natural English for adults who don't want college-level writing; College uses full theological vocabulary. It changes the words and sentences, never the theology. You can mix them, for example a Scholar study in High school wording.
 
 Every study you generate uses both, and the Study page shows them under the topic box with a link to change them. Answers in the highlight panel follow your reading level too, on every page. Each new study shows the reading level it was written at.`
   },
@@ -245,11 +245,6 @@ Unpublish, anytime. If you spot something you'd like to revise in a published ar
     body:  `The sidebar now moves as one — scroll it top to bottom in a single, gentle motion, with every page just a glance away. When there's more below the fold, a soft fade at the edge lets you know there's further to go.
 
 A small refinement, but one that makes finding your way around Iron & Ink feel a little more effortless.`
-  },
-  {
-    date:  'July 29, 2026',
-    title: 'Children\'s studies are here',
-    body: `For the children in your home, Study now offers a Children's telling. Choose "Children's" as your study level, and any passage becomes a warm, faithful story — written for ages six to ten, and told as a story rather than a study: no outlines or sections, just Scripture told simply and reverently, pointing to Jesus wherever the passage truly leads. Each one closes with a short "For grown-ups" note: a question to ask your child, and a little prayer to pray together. Read it at bedtime, or gather the family around it.`,
   },
   {
     date:  'July 28, 2026',

@@ -85,7 +85,7 @@ const TAG_RE = /\s*\[\[\s*([a-z]+)\s*:\s*([^\]\n]*?)\s*\]\]/gi;
 function isLevelSlot(v) {
   const k = String(v).trim().toLowerCase();
   return k === '' || k === '-' || k === 'null' || !!findLevel(k) ||
-    ['apprentice', 'journeyman', 'scholar', "children's", 'childrens'].includes(k);
+    ['apprentice', 'journeyman', 'scholar'].includes(k);
 }
 function stripTags(text) {
   const builds = [];
