@@ -974,6 +974,7 @@
   }
 
   // ── Guide generation ───────────────────────────────────────────────────────
+  var STUDY_UNFINISHED = "We couldn't finish this study. Please try again.";
   async function generateGuide(topic) {
     clearGenerateReady(); // generation started — drop any "loaded" cue (covers Enter / branch paths)
     hideDupNotice();      // and any "you've studied this" notice
@@ -1026,7 +1027,7 @@
         return;
       }
 
-      if (!data.success) throw new Error(data.error || 'Generation failed.');
+      if (!data.success) { var genErr = new Error(data.error || STUDY_UNFINISHED); genErr.fromServer = true; throw genErr; }
 
       currentGuide = { studyLength: selectedLength, studyType: selectedType, ...data };
 
@@ -1096,8 +1097,12 @@
         showState('browser');
         return;
       }
+      // No study text is ever shown on failure. The topic stays in the box and
+      // the type, study level and reading level stay as they were, so trying
+      // again is one click. A dropped connection or a gateway timeout (no JSON
+      // back) gets the same plain message as an unfinished study.
       showState('browser');
-      showToast('Error: ' + err.message, true);
+      showToast(err && err.fromServer ? err.message : STUDY_UNFINISHED, true);
     } finally {
       abortController = null;
     }

@@ -14,6 +14,7 @@ const { OFFERED_TYPES, STUDY_LEVELS, DEFAULT_STUDY_TYPE, findType, offeredTypeKe
 const { tagStudy, rememberGeneratedMap } = require('../lib/study-map');
 const { ideaOptions } = require('./study-ideas');
 const { normalizeReadingChoice, resolveReadingLevel } = require('../lib/reading-level');
+const { STUDY_MAX_TOKENS, generateCompleteStudy, IncompleteStudyError } = require('../lib/study-complete');
 
 const router = express.Router();
 
@@ -407,7 +408,7 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=37"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>
+    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=38"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.USER_STUDY_LEVEL = ${inlineJson((req.session.user && req.session.user.settings && req.session.user.settings.studyLevel) || 'journeyman')};
@@ -697,6 +698,9 @@ function isContentFilterError(err) {
 }
 
 // ─── POST /api/study/generate ────────────────────────────────────────────────
+// What a member sees when a study can't be finished (still cut off after the
+// continuations, or the AI service failed partway). Never any partial text.
+const STUDY_UNFINISHED_MESSAGE = "We couldn't finish this study. Please try again.";
 router.post('/api/study/generate', requireAuth, async (req, res) => {
   const { topic, studyLevel, studyType, length, readingLevel: readingChoiceIn } = req.body;
   if (!topic || !topic.trim()) {
@@ -823,73 +827,86 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   const userMessage = resolvedStudyType === 'opposing'
     ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
     : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${topic.trim()}\n\n${scriptureReminder}`;
-  // Two full parts run longer than any other type, so Opposing Views gets a
-  // higher ceiling at Journeyman and Scholar (thinking counts toward it). The
-  // prompt's depth block sets the length; these are backstops well above each
-  // target, since a study cut off at the limit can lose part of Part 2.
-  // Every other type scales with depth too: thinking counts toward the limit,
-  // and a Scholar study (more so with a reading level, which can take more
-  // words to say the same thing) ran past 16000. Explore has no level and gets
-  // the Journeyman ceiling. A Children's story stays at 16000. The level here
-  // is the resolved one, so a study sent with no level uses its default's limit.
-  const OPPOSING_MAX_TOKENS = { foundations: 16000, journeyman: 24000, scholar: 28000 };
-  const STUDY_MAX_TOKENS    = { foundations: 16000, journeyman: 20000, scholar: 28000 };
-  const EXPLORE_MAX_TOKENS  = 20000;
-  const CHILDREN_MAX_TOKENS = 16000;
-  const maxTokens = resolvedStudyLevel === 'children'
-    ? CHILDREN_MAX_TOKENS
-    : resolvedStudyType === 'opposing'
-      ? (OPPOSING_MAX_TOKENS[resolvedStudyLevel] || 24000)
-      : resolvedStudyType === 'explore'
-        ? EXPLORE_MAX_TOKENS
-        : (STUDY_MAX_TOKENS[resolvedStudyLevel] || STUDY_MAX_TOKENS.journeyman);
+  // One ceiling for every study — all types, all levels, Explore, Opposing
+  // Views and Children's stories: STUDY_MAX_TOKENS (lib/study-complete.js).
+  // Thinking counts toward it. Length is set by the prompts, not by this; it
+  // is a backstop, and a study that still reaches it is continued, never
+  // delivered cut off (generateCompleteStudy).
+  const maxTokens = STUDY_MAX_TOKENS;
 
   // The content filter blocks the specific generated OUTPUT, which differs on
   // every call — so a fresh regeneration usually passes. Retry up to 3 times
   // total on a content-filter block before giving up.
   const MAX_ATTEMPTS = 3;
 
+  // A study can take many minutes (a long study plus up to two continuations).
+  // So nothing between here and the member — the browser (Firefox gives up
+  // after 300s with no response), nginx's proxy_read_timeout, any other proxy —
+  // gives up on a silent connection, the response starts now and a space is
+  // sent every 15s until the JSON is ready. Leading whitespace is valid JSON,
+  // so res.json() in the browser reads it as before. The status is therefore
+  // 200 from here on: a failure is { success: false, error } in the body, which
+  // is what the client checks. (Every check that needs another status — topic,
+  // free-study limit — has already answered above.) Nothing is written but
+  // spaces until the study is finished: never any partial text.
+  res.status(200);
+  res.set('Content-Type', 'application/json; charset=utf-8');
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Accel-Buffering', 'no'); // nginx: pass the spaces through, don't buffer
+  res.flushHeaders();
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(' '); }, 15000);
+  res.on('close', () => clearInterval(heartbeat));
+  const sendJson = (body) => {
+    clearInterval(heartbeat);
+    if (!res.writableEnded) res.end(JSON.stringify(body));
+  };
+
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const attemptStart = Date.now();
     try {
       console.log(`[study-gen] Calling Anthropic API — attempt ${attempt} time=${new Date().toISOString()}`);
-      // Opus 5.5 always thinks, and thinking counts toward max_tokens — so the
-      // old 8000-token output ceiling gets 8000 tokens of headroom.
       // Streamed for every study type: the SDK refuses a non-streaming create()
-      // whose max_tokens could run past 10 minutes (Opposing Views' 24000), and
-      // throws before sending anything. finalMessage() resolves to the same
-      // Message a create() returns (content, stop_reason, stop_details, usage),
-      // and rejects with the same SDK errors, so everything below is unchanged.
-      const stream = client.messages.stream({
-        model:         'claude-opus-5-5',
-        max_tokens:    maxTokens,
-        output_config: { effort: 'medium' },
-        system:        systemPrompt,
-        messages: [{ role: 'user', content: userMessage }],
+      // whose max_tokens could run past 10 minutes, and throws before sending
+      // anything. finalMessage() resolves to the same Message a create() returns.
+      // generateCompleteStudy makes the call, and if it stops at max_tokens,
+      // continues it (up to MAX_CONTINUATIONS) and joins the parts, or starts
+      // over once if no study text was written. It returns only a finished
+      // study; otherwise it throws and the member gets an error, no text.
+      let lastStream = null;
+      const done = await generateCompleteStudy({
+        userMessage,
+        call: (messages) => {
+          lastStream = client.messages.stream({
+            model:         'claude-opus-5-5',
+            max_tokens:    maxTokens,
+            output_config: { effort: 'medium' },
+            system:        systemPrompt,
+            messages,
+          });
+          return lastStream.finalMessage();
+        },
+        // On Opus 5.5 a safety-classifier decline arrives as HTTP 200 with
+        // stop_reason 'refusal' rather than a 400. Route it through the same
+        // content-filter retry path below (a fresh, whole generation).
+        onRefusal: (message) => {
+          const refusal = new Error('refusal: ' + ((message.stop_details && message.stop_details.category) || 'uncategorized'));
+          refusal.isRefusal = true;
+          // A streamed Message carries no _request_id; the stream holds it.
+          refusal.request_id = (lastStream && lastStream.request_id) || message._request_id;
+          return refusal;
+        },
+        // Reached the ceiling: it will be continued (or restarted). No topic
+        // and no member data here: type, levels and token counts only.
+        onLimit: ({ continuations, restarts, outputTokens }) => {
+          console.warn(`[study-gen] WARNING: study reached max_tokens — type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" output_tokens=${outputTokens} max_tokens=${maxTokens} continuations_so_far=${continuations} restarts_so_far=${restarts}`);
+        },
       });
-      const message = await stream.finalMessage();
       console.log(`[study-gen] API call ${attempt} finished in ${Date.now() - attemptStart}ms — success`);
-      console.log(`[study-gen] stop_reason: ${message.stop_reason}`);
-
-      // On Opus 5.5 a safety-classifier decline arrives as HTTP 200 with
-      // stop_reason 'refusal' rather than a 400. Route it through the same
-      // content-filter retry path below.
-      if (message.stop_reason === 'refusal') {
-        const refusal = new Error('refusal: ' + ((message.stop_details && message.stop_details.category) || 'uncategorized'));
-        refusal.isRefusal = true;
-        // A streamed Message carries no _request_id; the stream holds it.
-        refusal.request_id = stream.request_id || message._request_id;
-        throw refusal;
+      if (done.continuations || done.restarts) {
+        console.warn(`[study-gen] study finished after continuations=${done.continuations} restarts=${done.restarts} — type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" output_tokens=${done.outputTokens.join('+')}`);
       }
-
-      // Hit the ceiling: the study is cut off. The member still gets what was
-      // written (unchanged behavior); this warning is for us.
-      if (message.stop_reason === 'max_tokens') {
-        // No topic and no member data here: type, levels and token counts only.
-        console.warn(`[study-gen] WARNING: study cut off at max_tokens — type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" output_tokens=${message.usage && message.usage.output_tokens} max_tokens=${maxTokens}`);
-      }
-      // The response can open with (empty) thinking blocks — read text blocks only.
-      const studyText = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      // The whole joined study. Scripture is injected only now, after joining.
+      const studyText = done.text;
 
       // Replace every {{verse:...}} marker with real, verified verse text — NASB
       // 1995 from the local cache, ASV as a silent per-verse fallback. The model
@@ -940,7 +957,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
         console.error('[study-gen] meter increment failed:', meterErr.message);
       }
 
-      return res.json({ success: true, content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(resolvedReadingLevel ? { readingLevel: resolvedReadingLevel } : {}), ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
+      return sendJson({ success: true, content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(resolvedReadingLevel ? { readingLevel: resolvedReadingLevel } : {}), ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
     } catch (err) {
       if (err.isRefusal || isContentFilterError(err)) {
         console.log(`[study-gen] API call ${attempt} finished in ${Date.now() - attemptStart}ms — filtered`);
@@ -957,22 +974,34 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
         // All attempts were blocked by the content filter — give up with an honest message.
         console.log('Study generation — all attempts blocked by content filter; returning friendly message.');
         console.log(`[study-gen] DONE total time=${Date.now() - reqStart}ms`);
-        return res.status(400).json({
+        return sendJson({
           success: false,
           error: "We couldn't generate a study on this topic right now. This occasionally happens with weighty subjects. Please try again, or try rephrasing the topic slightly.",
         });
       }
 
-      // Any other error — preserve existing behavior (generic 500), no retry.
+      // Still unfinished after the continuations (or no text after a restart):
+      // never deliver a partial study. Error only, no text; nothing is saved
+      // (the client saves only a success) and nothing is metered (the meter
+      // counts only after success, above).
+      if (err instanceof IncompleteStudyError) {
+        const i = err.info || {};
+        console.warn(`[study-gen] INCOMPLETE — not delivered: reason="${err.reason}" type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" continuations=${i.continuations} restarts=${i.restarts} output_tokens=${(i.outputTokens || []).join('+')}`);
+        console.log(`[study-gen] DONE total time=${Date.now() - reqStart}ms`);
+        return sendJson({ success: false, error: STUDY_UNFINISHED_MESSAGE });
+      }
+
+      // Any other error (the AI service failed, possibly partway through a
+      // study or a continuation): no retry, no text — the same message.
       console.log(`[study-gen] API call ${attempt} finished in ${Date.now() - attemptStart}ms — failure`);
       // One line with the real SDK error, so it is never hidden behind the
-      // member's generic "Generation failed." message.
+      // member's generic message.
       console.error(`[study-gen] FAILED type="${resolvedStudyType}" level="${resolvedStudyLevel}" topic="${topic.trim()}" status=${err && err.status !== undefined ? err.status : 'none'} message=${err && err.message}`);
       console.error('Study generation error — status:', err.status);
       console.error('Study generation error — message:', err.message);
       console.error('Study generation error — full:', err);
       console.log(`[study-gen] DONE total time=${Date.now() - reqStart}ms`);
-      return res.status(500).json({ success: false, error: 'Generation failed. Please try again.' });
+      return sendJson({ success: false, error: STUDY_UNFINISHED_MESSAGE });
     }
   }
 });

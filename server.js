@@ -520,7 +520,7 @@ TONE: Part 1 is written as an honest, well-read scholar describing a position (o
 // (STUDY_LEVEL_INSTRUCTIONS) sets the register; these set scope and length,
 // which the shared text deliberately does not. Children's is coerced to
 // foundations for this type, so the three keys cover every case. The token
-// limit per depth lives with the route (OPPOSING_MAX_TOKENS).
+// limit is one ceiling for every study (STUDY_MAX_TOKENS, lib/study-complete.js).
 const OPPOSING_DEPTH_COMMON = `Within these limits every Opposing Views instruction above still holds, for views and for objections alike: the fixed Part 1, Part 2 and "Where to Read More" heading lines; Part 1 at full strength with no rebuttals and no strawman; Part 2 answering each Part 1 argument directly, from Scripture first, presuppositionally and with gentleness; the Confession and the secondary-matters instruction; the borrowed-standard point in the biblical case wherever the subject rests on a moral judgment; and Scripture by {{verse:Book Chapter:Verse}} markers only. Part 1 and Part 2 stay of comparable substance: shorten both together, never one at the other's expense. Where this section gives a count or a length, it replaces any count or coverage list above.`;
 const IRON_INK_OPPOSING_DEPTH = {
   foundations: `OPPOSING VIEWS — DEPTH AND LENGTH: APPRENTICE.
