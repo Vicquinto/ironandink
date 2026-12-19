@@ -42,7 +42,7 @@ router.get('/terms', (req, res) => {
     <div class="copy-card">
       <div class="copy-site-name">Iron &amp; Ink</div>
       <h1 class="copy-page-title">Terms of Service</h1>
-      <p class="copy-effective">Last updated: [date]</p>
+      <p class="copy-effective">Last updated: December 19, 2026</p>
 
       <div class="copy-section-heading">1. Who we are and what these Terms cover</div>
       <p class="copy-body">

@@ -44,7 +44,7 @@ router.get('/privacy', (req, res) => {
     <div class="copy-card">
       <div class="copy-site-name">Iron &amp; Ink</div>
       <h1 class="copy-page-title">Privacy Policy</h1>
-      <p class="copy-effective">Effective [date] &middot; Operated by [OREG Studios, LLC]</p>
+      <p class="copy-effective">Effective December 19, 2026 &middot; Operated by [OREG Studios, LLC]</p>
 
       <p class="copy-body">
         Your trust matters to us, and so does your privacy. This policy explains what we collect, how we
