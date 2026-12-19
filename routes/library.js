@@ -17,6 +17,16 @@ const geo = require('../lib/geo');
 const original = require('../lib/original');
 const { TYPE_KEYS } = require('../lib/study-types');
 const { isReadingLevel } = require('../lib/reading-level');
+const { memberStudyLevel, memberReadingLevel, sessionSettings } = require('../lib/member-levels');
+const { generateCompleteStudy, IncompleteStudyError, ANSWER_CONTINUE_INSTRUCTION } = require('../lib/study-complete');
+const { startKeepAlive } = require('../lib/keep-alive');
+
+// Highlight-panel answers (Ask, Explore, follow-ups, Ctrl+Alt+T, Explain this
+// word). The ceiling sits far above these short answers (thinking counts toward
+// it) and stays under the SDK's limit for an unstreamed request; an answer that
+// still reaches it is continued, never shown cut off.
+const PANEL_ANSWER_MAX_TOKENS = 16000;
+const ANSWER_UNFINISHED_MESSAGE = "We couldn't finish this answer. Please try again.";
 
 const router      = express.Router();
 const STUDIES_PATH = path.join(__dirname, '../data/studies.json');
@@ -185,7 +195,7 @@ router.get('/library', requireAuth, (req, res) => {
     activeSection: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -253,7 +263,7 @@ router.post('/api/library/save', requireAuth, (req, res) => {
     rating:      Math.min(5, Math.max(0, parseInt(rating) || 0)),
     studyLevel:  validLevels.includes(studyLevel)
       ? studyLevel
-      : ((userSettings && userSettings.studyLevel) || 'journeyman'),
+      : memberStudyLevel(userSettings),
     studyLength: ['Short', 'Standard', 'Deep'].includes(studyLength) ? studyLength : 'Short',
     studyType:   resolvedType,                // branches can never be 'explore' (coerced above)
     // Reading level actually used (middle / high / college; lib/reading-level.js).
@@ -513,13 +523,17 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
     return res.status(400).json({ success: false, error: 'Question is required.' });
   }
 
-  const { IRON_INK_CORE_PROMPT } = req.app.locals.prompts;
+  const { IRON_INK_CORE_PROMPT, PANEL_READING_LEVEL } = req.app.locals.prompts;
+  // The signed-in member's reading level from Settings (never from the page),
+  // whoever's study is open. Its block goes LAST.
+  const readingLevel = memberReadingLevel(sessionSettings(req));
   const systemPrompt = IRON_INK_CORE_PROMPT +
     '\n\nYou are answering inline questions from a student reading a saved study guide. ' +
     'Be concise and precise — 2–4 sentences for quick questions, more thorough for follow-ups in a chat. ' +
     'Stay within the confessionally Reformed framework at all times.' +
     (geoMaps ? '\n\n' + geo.GEO_RULE : '') +
-    (origBlock ? '\n\n' + original.ORIGINAL_RULE + '\n\n' + origBlock.text : '');
+    (origBlock ? '\n\n' + original.ORIGINAL_RULE + '\n\n' + origBlock.text : '') +
+    '\n\n' + PANEL_READING_LEVEL[readingLevel];
 
   let messages;
   if (hasHistory) {
@@ -532,23 +546,34 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
     messages = [{ role: 'user', content }];
   }
 
+  // The answer can take a while (and longer with a continuation): keep the
+  // connection alive. Nothing but spaces is sent until the whole answer is
+  // ready (lib/keep-alive.js).
+  const keepAlive = startKeepAlive(res);
   try {
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    // Opus 5.5 always thinks and thinking counts toward max_tokens, so the old
-    // 800-token ceiling gets headroom; answer length is set by the prompt.
-    const message = await client.messages.create({
-      model:         'claude-opus-5-5',
-      max_tokens:    4000,
-      output_config: { effort: 'low' },
-      system:        systemPrompt,
+    // Unstreamed. If the answer reaches the ceiling it is continued (up to two
+    // times) and joined; otherwise it fails with no text (lib/study-complete.js).
+    const done = await generateCompleteStudy({
       messages,
+      continueInstruction: ANSWER_CONTINUE_INSTRUCTION,
+      call: (msgs) => client.messages.create({
+        model:         'claude-opus-5-5',
+        max_tokens:    PANEL_ANSWER_MAX_TOKENS,
+        output_config: { effort: 'low' },
+        system:        systemPrompt,
+        messages:      msgs,
+      }),
+      // No member data and no question text in the log.
+      onLimit: ({ continuations, restarts, outputTokens }) => {
+        console.warn(`[panel-ask] answer reached max_tokens — reading="${readingLevel}" output_tokens=${outputTokens} max_tokens=${PANEL_ANSWER_MAX_TOKENS} continuations_so_far=${continuations} restarts_so_far=${restarts}`);
+      },
     });
-    // The response can open with (empty) thinking blocks — read text blocks only.
-    const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    if (message.stop_reason === 'refusal' || !text) {
-      console.error('Inline ask: no text returned — stop_reason:', message.stop_reason);
-      return res.status(500).json({ success: false, error: 'Failed to get answer. Please try again.' });
+    if (done.continuations || done.restarts) {
+      console.warn(`[panel-ask] answer finished after continuations=${done.continuations} restarts=${done.restarts} — reading="${readingLevel}" output_tokens=${done.outputTokens.join('+')}`);
     }
+    // Every text block of every part, joined.
+    const text = done.text;
     // Monitoring only (the reply is never altered): log Hebrew/Greek the AI wrote
     // that is not in the verified data block, so it can be watched in pm2.
     if (origBlock) {
@@ -558,18 +583,28 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
           stray.slice(0, 8).join(' ') + (stray.length > 8 ? ' (+' + (stray.length - 8) + ' more)' : ''));
       }
     }
-    // Map-aware answers: resolve {{place:...}} / {{road:...}} markers against the
-    // gazetteer (plain names in the text, a map payload alongside).
+    // Only now, after joining: map-aware answers resolve {{place:...}} /
+    // {{road:...}} markers against the gazetteer (plain names in the text, a map
+    // payload alongside), then Scripture: the verified verse text (NASB primary,
+    // ASV fallback) for each {{verse:...}} marker, with the Lockman notice when
+    // NASB text appears.
     const geoOut = geoMaps ? geo.processGeoMarkers(text) : { text, map: null };
-    // Inline answers use the core prompt, so the model quotes Scripture via
-    // {{verse:...}} markers too — insert the verified verse text (NASB primary,
-    // ASV fallback) and append the Lockman notice when NASB text appears.
     const out = { success: true, answer: injectWithAttribution(geoOut.text) };
     if (geoOut.map) out.map = geoOut.map;
-    res.json(out);
+    keepAlive.send(out);
   } catch (err) {
-    console.error('Inline ask error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to get answer. Please try again.' });
+    if (err instanceof IncompleteStudyError) {
+      const i = err.info || {};
+      console.warn(`[panel-ask] INCOMPLETE — not delivered: reason="${err.reason}" reading="${readingLevel}" continuations=${i.continuations} restarts=${i.restarts} output_tokens=${(i.outputTokens || []).join('+')}`);
+      return keepAlive.send({ success: false, error: ANSWER_UNFINISHED_MESSAGE });
+    }
+    if (err && err.isRefusal) {
+      console.error('Inline ask: no text returned — stop_reason: refusal');
+      return keepAlive.send({ success: false, error: 'Failed to get answer. Please try again.' });
+    }
+    // The AI service failed, possibly partway: no text, the same message.
+    console.error('Inline ask error:', err && err.message);
+    keepAlive.send({ success: false, error: ANSWER_UNFINISHED_MESSAGE });
   }
 });
 

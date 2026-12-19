@@ -3,7 +3,7 @@ const fs             = require('fs');
 const path           = require('path');
 const { randomUUID } = require('crypto');
 const { requireAuth } = require('./layout');
-const { OFFERED_TYPES, STUDY_LEVELS, findType, findLevel, offeredTypeKey } = require('../lib/study-types');
+const { OFFERED_TYPES, findType, offeredTypeKey } = require('../lib/study-types');
 const { getMap } = require('../lib/study-map');
 
 // ─── Study Ideas ──────────────────────────────────────────────────────────────
@@ -17,7 +17,9 @@ const { getMap } = require('../lib/study-map');
 //   title   — the idea, short; what "Build it" puts in the study creator
 //   notes   — optional free text
 //   type    — a lib/study-types.js type key, or null (leave the creator's type)
-//   level   — a lib/study-types.js level key, or null (leave the creator's level)
+//   level   — only on ideas saved before December 19, 2026: kept in the data
+//             but ignored. Levels come from the member's Settings; a new or
+//             edited idea never sets one, and the client is never sent one.
 //   subject — the Study Map subject of the Library study it was saved from
 //             ("Save as idea and delete"), else null
 //   source  — 'member' (added on the Study page) | 'library' (saved from a study)
@@ -59,15 +61,13 @@ function cleanNotes(s) {
   return String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_NOTES);
 }
 
-// Type/level as the planner validates them: real keys only; a type with no
-// depth dial (Explore) takes no level unless it is a story-mode level. A
-// retired type (Open — e.g. an idea saved from an Open study) is stored as its
-// fallback (Doctrinal), since an idea is always for a NEW study.
-function cleanTypeLevel(rawType, rawLevel) {
-  const type  = (typeof rawType === 'string' && findType(offeredTypeKey(rawType))) || null;
-  let level   = (typeof rawLevel === 'string' && findLevel(rawLevel)) || null;
-  if (type && type.noLevel && level && !level.storyMode) level = null;
-  return { type: type ? type.key : null, level: level ? level.key : null };
+// Type as the planner validates it: real keys only. A retired type (Open —
+// e.g. an idea saved from an Open study) is stored as its fallback
+// (Doctrinal), since an idea is always for a NEW study. Any level sent is
+// ignored.
+function cleanType(rawType) {
+  const type = (typeof rawType === 'string' && findType(offeredTypeKey(rawType))) || null;
+  return type ? type.key : null;
 }
 
 // What the client sees: no userId.
@@ -79,7 +79,6 @@ function publicIdea(i) {
     // An idea saved before Open was retired loads as Doctrinal (offeredTypeKey),
     // so the creator shows a type the picker actually has.
     type:      (i.type && offeredTypeKey(i.type)) || null,
-    level:     i.level || null,
     subject:   i.subject || null,
     source:    i.source === 'library' ? 'library' : 'member',
     createdAt: i.createdAt,
@@ -111,7 +110,7 @@ router.get('/api/study-ideas', requireAuth, (req, res) => {
 });
 
 // ─── POST /api/study-ideas ────────────────────────────────────────────────────
-// Body: { title, notes?, type?, level? }
+// Body: { title, notes?, type? } (a level, if sent, is ignored)
 // An idea with the same title already on the member's list is returned as is
 // ({ existing: true }) rather than added again.
 router.post('/api/study-ideas', requireAuth, (req, res) => {
@@ -121,7 +120,7 @@ router.post('/api/study-ideas', requireAuth, (req, res) => {
   if (String(body.notes || '').length > MAX_NOTES * 2) {
     return res.status(400).json({ success: false, error: 'Those notes are too long. Please shorten them.' });
   }
-  const { type, level } = cleanTypeLevel(body.type, body.level);
+  const type = cleanType(body.type);
 
   try {
     const all  = readIdeas();
@@ -138,7 +137,6 @@ router.post('/api/study-ideas', requireAuth, (req, res) => {
       title,
       notes:     cleanNotes(body.notes),
       type,
-      level,
       subject:   null,
       source:    'member',
       createdAt: now,
@@ -154,7 +152,8 @@ router.post('/api/study-ideas', requireAuth, (req, res) => {
 });
 
 // ─── PUT /api/study-ideas/:id ─────────────────────────────────────────────────
-// Body: { title, notes?, type?, level? } — the subject/source are kept.
+// Body: { title, notes?, type? } — the subject/source, and any level an old idea
+// carries, are kept as they are (a level sent is ignored).
 router.put('/api/study-ideas/:id', requireAuth, (req, res) => {
   const body  = req.body || {};
   const title = cleanTitle(body.title);
@@ -166,11 +165,9 @@ router.put('/api/study-ideas/:id', requireAuth, (req, res) => {
     const all  = readIdeas();
     const idea = all.find(i => i && i.id === req.params.id && i.userId === req.session.userId);
     if (!idea) return res.status(404).json({ success: false, error: 'Idea not found.' });
-    const { type, level } = cleanTypeLevel(body.type, body.level);
     idea.title     = title;
     idea.notes     = cleanNotes(body.notes);
-    idea.type      = type;
-    idea.level     = level;
+    idea.type      = cleanType(body.type);
     idea.updatedAt = new Date().toISOString();
     writeIdeas(all);
     res.json({ success: true, idea: publicIdea(idea) });
@@ -218,14 +215,13 @@ router.post('/api/study-ideas/from-study/:studyId', requireAuth, (req, res) => {
     try { subject = cleanTitle(getMap(study).subject) || null; } catch { subject = null; }
     if (subject && subject.toLowerCase() === title.toLowerCase()) subject = null;
 
-    const { type, level } = cleanTypeLevel(study.studyType, study.studyLevel);
+    const type = cleanType(study.studyType);
     const idea = {
       id:        randomUUID(),
       userId:    req.session.userId,
       title,
       notes:     '',
       type,
-      level,
       subject,
       source:    'library',
       createdAt: new Date().toISOString(),
@@ -240,11 +236,11 @@ router.post('/api/study-ideas/from-study/:studyId', requireAuth, (req, res) => {
   }
 });
 
-// The type/level options for the Study page's idea form (labels as members see them).
+// The type options for the Study page's idea form (labels as members see them).
+// No levels: they are set in Settings.
 function ideaOptions() {
   return {
-    types:  OFFERED_TYPES.map(t => ({ key: t.key, label: t.label, noLevel: !!t.noLevel })),
-    levels: STUDY_LEVELS.map(l => ({ key: l.key, label: l.label, storyMode: !!l.storyMode })),
+    types:  OFFERED_TYPES.map(t => ({ key: t.key, label: t.label })),
   };
 }
 

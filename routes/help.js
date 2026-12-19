@@ -102,18 +102,18 @@ router.get('/help', requireAuth, (req, res) => {
         <hr class="copy-rule">
 
         <div class="copy-section-heading">Study Level and Reading Level</div>
-        <p class="copy-body">On the Study page you choose two things, side by side.</p>
+        <p class="copy-body">You set two things once, in Settings, under Study Preferences. Every study you generate uses them, and so do the explanations in the highlight panel.</p>
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Study level</span>
-            <span class="welcome-feature-desc">How much you already know. Apprentice, Journeyman or Scholar sets how deep the study goes and how many terms it explains.</span>
+            <span class="welcome-feature-desc">How much you already know. Apprentice, Journeyman or Scholar sets how deep a study goes and how many terms it explains.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Reading level</span>
-            <span class="welcome-feature-desc">How the study is worded: Middle school, High school or College. It changes the words and sentences, never the theology. &ldquo;Match my study level&rdquo; pairs Apprentice with Middle school, Journeyman with High school and Scholar with College. You can mix them, for example a Journeyman study in Middle school wording.</span>
+            <span class="welcome-feature-desc">How studies and explanations are worded for you: Middle school, High school or College. It changes the words and sentences, never the theology. You can mix them, for example Journeyman with Middle school wording.</span>
           </li>
         </ul>
-        <p class="copy-body">Your last reading level is remembered on your account. Explore studies have no study level, so &ldquo;Match&rdquo; means High school there. Children&#39;s stories have their own wording. An open study shows the reading level it was written at.</p>
+        <p class="copy-body">The Study page shows both under the topic box, with a link to change them in Settings. Explore studies have no study level, so only the reading level applies there. Answers in the highlight panel (Define, Explore, Ask and Ctrl&nbsp;+&nbsp;Alt&nbsp;+&nbsp;T) follow your reading level on every page; dictionary entries and Scripture are always shown word for word. An open study shows the reading level it was written at.</p>
 
         <hr class="copy-rule">
 

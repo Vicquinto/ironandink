@@ -19,10 +19,15 @@
 const WHATS_NEW = [
   {
     date:  'December 19, 2026',
+    title: 'Children\'s stories retired',
+    body:  `Not every doctrine can be told faithfully as a story for young children, so we've stopped offering this. Any stories you've saved are still in your Library.`
+  },
+  {
+    date:  'December 19, 2026',
     title: 'Choose Your Reading Level',
-    body:  `Beside the study level on the Study page there is now a reading level. The study level is how much you already know: it sets how deep a study goes. The reading level is how the study is worded: Middle school, High school or College. It changes the words and sentences, never the theology.
+    body:  `You now set two things once, in Settings, under Study Preferences. Your study level is how much you already know: Apprentice, Journeyman or Scholar sets how deep a study goes. Your reading level is how studies and explanations are worded for you: Middle school, High school or College. It changes the words and sentences, never the theology. You can mix them, for example a Journeyman study in plain Middle school wording.
 
-"Match my study level" is the default: Apprentice reads at Middle school, Journeyman at High school and Scholar at College. Or mix them, for example a Journeyman study in plain Middle school wording. Your choice is remembered on your account, and each new study shows the reading level it was written at.`
+Every study you generate uses both, and the Study page shows them under the topic box with a link to change them. Answers in the highlight panel follow your reading level too, on every page. Each new study shows the reading level it was written at.`
   },
   {
     date:  'November 27, 2026',

@@ -646,53 +646,12 @@ body {
   align-items: flex-end;
 }
 
-/* Label stacks above the dropdown; bottom-aligned bar keeps the
-   input/select/buttons on a shared baseline. */
-.study-level-field {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-.study-level-field .form-label { margin-bottom: 4px; text-align: center; }
-
-/* Study level + Reading level side by side, each with a one-line caption
-   under its select. The captions sit in the flow, so while one is showing
-   (.has-level-captions, set by study.js) the topic box and buttons drop by the
-   caption's height to stay on the selects' baseline. */
-.study-level-group {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  flex-shrink: 0;
-}
-.study-level-caption {
-  display: block;
-  margin-top: 3px;
-  height: 15px;
-  font-size: 0.75rem;
-  line-height: 15px;
-  font-style: italic;
-  color: var(--warm-brown);
-  text-align: center;
-  white-space: nowrap;
-}
-.study-search-bar.has-level-captions > .study-topic-input,
-.study-search-bar.has-level-captions > button { margin-bottom: 18px; }
-/* Two level controls make the row wider than some laptop screens: let it wrap
-   when (and only when) it runs out of room, instead of overflowing. */
+/* Let the topic row wrap when it runs out of room instead of overflowing. */
 .study-search-bar { flex-wrap: wrap; row-gap: 10px; }
 .study-search-bar .study-topic-input { min-width: 200px; }
-/* Phone: the topic box takes its own line, then the two level controls share
-   the next line half and half, then the buttons. */
+/* Phone: the topic box takes its own line, then the buttons. */
 @media (max-width: 640px) {
-  .study-search-bar { flex-wrap: wrap; }
   .study-search-bar .study-topic-input { flex: 1 1 100%; }
-  .study-level-group { flex: 1 1 100%; }
-  .study-level-group .study-level-field { flex: 1 1 0; min-width: 0; }
-  .study-level-group .study-level-select { width: 100%; min-width: 0; }
-  .study-level-caption { white-space: normal; height: auto; }
-  .study-search-bar.has-level-captions > .study-topic-input,
-  .study-search-bar.has-level-captions > button { margin-bottom: 0; }
 }
 
 /* The selected type's hint line, directly under the topic row (study.js
@@ -705,6 +664,25 @@ body {
   overflow-wrap: break-word;
 }
 .study-type-hint[hidden] { display: none; }
+
+/* "Written for you at … · Change in Settings" — the member's own levels, set
+   in Settings only. A quiet line under the topic row (or under the type's
+   hint line when one shows). */
+.study-levels-line {
+  margin: -20px 0 24px;
+  font-size: 0.85rem;
+  color: var(--warm-brown);
+  overflow-wrap: break-word;
+}
+.study-type-hint:not([hidden]) + .study-levels-line { margin-top: -18px; }
+.study-levels-line a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.study-levels-line a:hover { color: var(--accent); }
+
+/* Settings: Study Level and Reading Level side by side, each with its caption;
+   stacked on a phone. */
+.settings-level-pair { display: flex; gap: 16px; flex-wrap: wrap; }
+.settings-level-pair > .form-group { flex: 1 1 220px; min-width: 0; }
+.settings-level-hint { margin-top: 0.4rem; font-size: 0.85rem; }
 
 .study-topic-input {
   flex: 1;
@@ -1320,7 +1298,7 @@ body {
 }
 .topic-category.open .topic-cat-body { display: flex; }
 
-.topic-item, .story-item {
+.topic-item {
   background: #DDD0B0;
   border: 1px solid #A0845C;
   color: #1E1208;
@@ -1331,7 +1309,7 @@ body {
   cursor: pointer;
   transition: background 0.13s, color 0.13s, border-color 0.13s;
 }
-.topic-item:hover, .story-item:hover {
+.topic-item:hover {
   background: rgba(160,132,92,0.12);
   color: var(--accent);
   border-color: var(--accent);
@@ -2575,15 +2553,6 @@ body {
   color: #4f6b45;
   border: 1px solid rgba(122,150,110,0.4);
 }
-/* "Told as a story." note under the (dimmed) type picker while Children's is selected. */
-.study-story-mode-note {
-  margin: 0.35rem 0 0.75rem;
-  color: #4f6b45;
-  font-style: italic;
-  font-size: 0.85rem;
-  letter-spacing: 0.01em;
-}
-
 /* Study-type badge — same footprint as the level badge, distinct accent per type */
 .study-type-badge {
   font-size: 0.68rem;

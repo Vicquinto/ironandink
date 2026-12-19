@@ -7,6 +7,7 @@ const { requireAuth, renderLayout } = require('./layout');
 const { injectVersesTracked, NASB_ATTRIBUTION_MD } = require('../lib/asv');
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
+const { memberStudyLevel } = require('../lib/member-levels');
 
 const router         = express.Router();
 
@@ -29,7 +30,10 @@ const STUDY_LEVEL_INSTRUCTIONS = {
 };
 
 function getStudyLevelInstruction(settings) {
-  const level = (settings && settings.studyLevel) || 'journeyman';
+  // The member's study level, read the one shared way (lib/member-levels.js):
+  // a saved "children" (Children's stories were retired) is Apprentice;
+  // missing or unknown is Journeyman, as before.
+  const level = memberStudyLevel(settings);
   return STUDY_LEVEL_INSTRUCTIONS[level] || STUDY_LEVEL_INSTRUCTIONS.journeyman;
 }
 const DIALOGUES_PATH = path.join(__dirname, '../data/dialogues.json');

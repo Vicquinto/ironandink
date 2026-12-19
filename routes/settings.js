@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { requireAuth, renderLayout } = require('./layout');
 const { BILLING_ENABLED, getEntitlements } = require('../lib/entitlements');
-const { READING_CHOICES } = require('../lib/reading-level');
+const { READING_LEVELS } = require('../lib/reading-level');
+const { MEMBER_STUDY_LEVELS, memberStudyLevel, memberReadingLevel } = require('../lib/member-levels');
 
 const router = express.Router();
 const USERS_PATH = path.join(__dirname, '../data/users.json');
@@ -19,6 +20,8 @@ function sel(current, value) {
 router.get('/settings', requireAuth, (req, res) => {
   const user = req.session.user;
   const s = user.settings || {};
+  const studyLevel   = memberStudyLevel(s);
+  const readingLevel = memberReadingLevel(s);
 
   // ── Plan section (dark unless BILLING_ENABLED=true) ─────────────────────────
   // Reads the FRESH member record for tier + meter (never the session snapshot).
@@ -107,7 +110,7 @@ ${planSection}
       </form>
     </div>
 
-    <div class="settings-section">
+    <div class="settings-section" id="study-preferences">
       <div class="settings-section-title">Study Preferences</div>
       <form id="prefsForm">
         <div class="form-group">
@@ -125,14 +128,29 @@ ${planSection}
             <option value="tier3"${sel(s.defaultWritingTier, 'tier3')}>Tier 3 — Write it for me</option>
           </select>
         </div>
-        <div class="form-group">
-          <label class="form-label">Writing Register</label>
-          <select class="form-select" id="studyLevel">
-            <option value="children"${sel(s.studyLevel || 'journeyman', 'children')}>Children&#39;s</option>
-            <option value="foundations"${sel(s.studyLevel || 'journeyman', 'foundations')}>Apprentice</option>
-            <option value="journeyman"${sel(s.studyLevel || 'journeyman', 'journeyman')}>Journeyman</option>
-            <option value="scholar"${sel(s.studyLevel || 'journeyman', 'scholar')}>Scholar</option>
-          </select>
+        <!-- The member's two levels (lib/member-levels.js). Set here and only
+             here; studies, the highlight panel, Plan a Study, Dialogue, Writing
+             and Teacher all read them. Old saved values show as what they mean
+             now: "children" as Apprentice, "match"/missing as High school. -->
+        <div class="settings-level-pair">
+          <div class="form-group">
+            <label class="form-label" for="studyLevel">Study Level</label>
+            <select class="form-select" id="studyLevel" aria-describedby="studyLevelHint">
+              <option value="foundations"${sel(studyLevel, 'foundations')}>Apprentice</option>
+              <option value="journeyman"${sel(studyLevel, 'journeyman')}>Journeyman</option>
+              <option value="scholar"${sel(studyLevel, 'scholar')}>Scholar</option>
+            </select>
+            <p class="form-hint settings-level-hint" id="studyLevelHint">How much you already know.</p>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="readingLevel">Reading Level</label>
+            <select class="form-select" id="readingLevel" aria-describedby="readingLevelHint">
+              <option value="middle"${sel(readingLevel, 'middle')}>Middle school</option>
+              <option value="high"${sel(readingLevel, 'high')}>High school</option>
+              <option value="college"${sel(readingLevel, 'college')}>College</option>
+            </select>
+            <p class="form-hint settings-level-hint" id="readingLevelHint">How studies and explanations are worded for you.</p>
+          </div>
         </div>
         <div class="settings-save-row">
           <button class="btn-primary" type="submit">Save Preferences</button>
@@ -188,6 +206,7 @@ ${planSection}
         bibleTranslation:   document.getElementById('bibleTranslation').value,
         defaultWritingTier: document.getElementById('defaultWritingTier').value,
         studyLevel:         document.getElementById('studyLevel').value,
+        readingLevel:       document.getElementById('readingLevel').value,
       });
       flash('prefsMsg', !data.success, data.error || 'Saved.');
     });
@@ -238,48 +257,17 @@ router.post('/api/settings/password', requireAuth, async (req, res) => {
 
 // POST /api/settings/preferences
 router.post('/api/settings/preferences', requireAuth, (req, res) => {
-  const { bibleTranslation, defaultWritingTier, studyLevel } = req.body;
+  const { bibleTranslation, defaultWritingTier, studyLevel, readingLevel } = req.body;
+  if (!MEMBER_STUDY_LEVELS.includes(studyLevel)) return res.json({ success: false, error: 'Please choose a study level.' });
+  if (!READING_LEVELS.includes(readingLevel))     return res.json({ success: false, error: 'Please choose a reading level.' });
 
   const users = readUsers();
   const idx = users.findIndex(u => u.id === req.session.userId);
   if (idx === -1) return res.json({ success: false, error: 'User not found.' });
 
-  users[idx].settings = Object.assign({}, users[idx].settings, { bibleTranslation, defaultWritingTier, studyLevel });
+  users[idx].settings = Object.assign({}, users[idx].settings, { bibleTranslation, defaultWritingTier, studyLevel, readingLevel });
   writeUsers(users);
 
-  req.session.user.settings = users[idx].settings;
-  res.json({ success: true });
-});
-
-// POST /api/settings/study-level — lightweight single-field save used by the study-page selector
-router.post('/api/settings/study-level', requireAuth, (req, res) => {
-  const { studyLevel } = req.body;
-  if (!['children', 'foundations', 'journeyman', 'scholar'].includes(studyLevel)) {
-    return res.status(400).json({ success: false, error: 'Invalid level.' });
-  }
-  const users = readUsers();
-  const idx   = users.findIndex(u => u.id === req.session.userId);
-  if (idx === -1) return res.json({ success: false, error: 'User not found.' });
-  users[idx].settings = Object.assign({}, users[idx].settings, { studyLevel });
-  writeUsers(users);
-  req.session.user.settings = users[idx].settings;
-  res.json({ success: true });
-});
-
-// POST /api/settings/reading-level — the Study page's Reading level control
-// (how a study is worded; lib/reading-level.js). Same single-field save as the
-// study level above. Only a known choice is stored; anything else is refused,
-// and a member with nothing saved is treated as "match" wherever it is read.
-router.post('/api/settings/reading-level', requireAuth, (req, res) => {
-  const { readingLevel } = req.body;
-  if (!READING_CHOICES.includes(readingLevel)) {
-    return res.status(400).json({ success: false, error: 'Invalid reading level.' });
-  }
-  const users = readUsers();
-  const idx   = users.findIndex(u => u.id === req.session.userId);
-  if (idx === -1) return res.json({ success: false, error: 'User not found.' });
-  users[idx].settings = Object.assign({}, users[idx].settings, { readingLevel });
-  writeUsers(users);
   req.session.user.settings = users[idx].settings;
   res.json({ success: true });
 });

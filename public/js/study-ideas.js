@@ -9,8 +9,8 @@
   //   Plan it  — opens Plan a Study with the idea waiting in the box
   //              (study-planner.js's window.__ironStudyPlanner.prefill; never sent)
   //   Build it — fills the study creator (study.js's window.__ironStudyCreator.fill)
-  //              with the title and any saved type/level; the member can change
-  //              them before clicking Generate Study
+  //              with the title and any saved type; the member can change
+  //              it before clicking Generate Study (levels come from Settings)
   //   Edit / Delete
   //
   // A built idea comes off the list once its study is generated: study.js fires
@@ -30,8 +30,6 @@
     var titleIn    = document.getElementById('ideaTitleInput');
     var notesIn    = document.getElementById('ideaNotesInput');
     var typeSel    = document.getElementById('ideaTypeSelect');
-    var levelSel   = document.getElementById('ideaLevelSelect');
-    var levelField = document.getElementById('ideaLevelField');
     var saveBtn    = document.getElementById('ideaSaveBtn');
     var cancelBtn  = document.getElementById('ideaCancelEditBtn');
     var formErr    = document.getElementById('ideasFormError');
@@ -41,7 +39,6 @@
 
     var BOOT   = window.STUDY_IDEAS_BOOT || {};
     var TYPES  = Array.isArray(BOOT.types) ? BOOT.types : [];
-    var LEVELS = Array.isArray(BOOT.levels) ? BOOT.levels : [];
 
     var ideas      = [];
     var loaded     = false;
@@ -51,7 +48,6 @@
     var pending    = null;   // { idea, topic } — the idea last built into the creator
 
     function typeOf(key)  { return TYPES.filter(function (t) { return t.key === key; })[0] || null; }
-    function levelOf(key) { return LEVELS.filter(function (l) { return l.key === key; })[0] || null; }
 
     // ── Form options (from lib/study-types.js, via STUDY_IDEAS_BOOT) ─────────
     function fillSelect(sel, list, anyLabel) {
@@ -68,16 +64,8 @@
       });
     }
     fillSelect(typeSel, TYPES, 'Any type');
-    fillSelect(levelSel, LEVELS, 'Any level');
-
-    // A type with no depth dial (Explore) takes no level.
-    function syncLevelField() {
-      var t = typeOf(typeSel.value);
-      var hide = !!(t && t.noLevel);
-      levelField.hidden = hide;
-      if (hide) levelSel.value = '';
-    }
-    typeSel.addEventListener('change', syncLevelField);
+    // No level menu: levels are set in Settings, and a level an old idea
+    // carries is never shown, sent or used.
 
     // ── Requests ───────────────────────────────────────────────────────────
     function request(method, url, body) {
@@ -158,10 +146,9 @@
         title.textContent = idea.title;
         li.appendChild(title);
 
-        var t = typeOf(idea.type), l = levelOf(idea.level);
+        var t = typeOf(idea.type);
         var meta = [];
         if (t) meta.push(t.label);
-        if (l) meta.push(l.label);
         if (idea.source === 'library') meta.push('Saved from your Library');
         if (idea.subject) meta.push('Subject: ' + idea.subject);
         if (meta.length) {
@@ -195,8 +182,6 @@
       editingId = null;
       form.reset();
       typeSel.value = '';
-      levelSel.value = '';
-      syncLevelField();
       saveBtn.textContent = 'Add idea';
       cancelBtn.hidden = true;
       showFormError('');
@@ -207,8 +192,6 @@
       titleIn.value = idea.title;
       notesIn.value = idea.notes || '';
       typeSel.value = typeOf(idea.type) ? idea.type : '';
-      syncLevelField();
-      levelSel.value = levelOf(idea.level) && !levelField.hidden ? idea.level : '';
       saveBtn.textContent = 'Save changes';
       cancelBtn.hidden = false;
       showFormError('');
@@ -228,7 +211,6 @@
         title: title,
         notes: notesIn.value,
         type:  typeSel.value || null,
-        level: levelField.hidden ? null : (levelSel.value || null),
       };
       busy = true;
       saveBtn.disabled = true;
@@ -286,11 +268,9 @@
     // ── Plan it ────────────────────────────────────────────────────────────
     function planIt(idea) {
       var planner = window.__ironStudyPlanner;
-      var t = typeOf(idea.type), l = levelOf(idea.level);
+      var t = typeOf(idea.type);
       var text = 'I’d like to plan a study from one of my Study Ideas: “' + idea.title + '”.';
-      if (t || l) {
-        text += ' I was thinking of ' + (t ? 'a ' + t.label + ' study' : 'a study') + (l ? ' at the ' + l.label + ' level' : '') + '.';
-      }
+      if (t) text += ' I was thinking of a ' + t.label + ' study.';
       if (idea.notes) text += '\n\nMy notes: ' + idea.notes;
       if (!planner || !planner.prefill(text)) {
         setStatus('Plan a Study couldn’t be opened. Please refresh the page and try again.');
@@ -304,7 +284,6 @@
       var creator = window.__ironStudyCreator;
       var plan = {
         type:    typeOf(idea.type) ? idea.type : null,
-        level:   levelOf(idea.level) ? idea.level : null,
         subject: idea.title,
       };
       if (!creator || !creator.fill(plan)) {
@@ -313,7 +292,7 @@
       }
       var topicInput = document.getElementById('topicInput');
       pending = { idea: idea, topic: topicInput ? topicInput.value.trim() : idea.title };
-      setStatus('Filled in the study creator with “' + idea.title + '”. Change the type or level if you like, then click Generate Study. Once the study is generated, this idea comes off your list.');
+      setStatus('Filled in the study creator with “' + idea.title + '”. Change the type if you like, then click Generate Study. Once the study is generated, this idea comes off your list.');
 
       var gen = document.getElementById('generateBtn');
       var creatorEl = document.getElementById('studyCreator');
@@ -337,7 +316,7 @@
     });
 
     function restoreIdea(idea) {
-      request('POST', '/api/study-ideas', { title: idea.title, notes: idea.notes, type: idea.type, level: idea.level })
+      request('POST', '/api/study-ideas', { title: idea.title, notes: idea.notes, type: idea.type })
         .then(function (data) {
           if (!data.existing) ideas.unshift(data.idea);
           render();
@@ -379,7 +358,6 @@
     closeBtn.addEventListener('click', function () { setOpen(false); toggleBtn.focus(); });
 
     // ── Boot ───────────────────────────────────────────────────────────────
-    syncLevelField();
     // ?ideas=1 — the Study Map's "Study Ideas" link. Opens the panel; the
     // parameter is dropped so a refresh doesn't keep re-opening it.
     var fromLink = false;

@@ -179,11 +179,11 @@
     }
 
     // ── Build buttons ──────────────────────────────────────────────────────
-    // A plan is { type, typeLabel, level, levelLabel, subject } — validated on the
+    // A plan is { type, typeLabel, subject } — validated on the
     // server. Labels and subject go in via textContent only. A study already
     // built is marked (check + "Built") but stays clickable to fill it in again.
     function planKey(p) {
-      return [p.type, p.level || '', String(p.subject || '').toLowerCase()].join('|');
+      return [p.type, String(p.subject || '').toLowerCase()].join('|');
     }
     function isBuilt(p) { return state.built.indexOf(planKey(p)) !== -1; }
 
@@ -199,7 +199,9 @@
         (built ? 'Built: ' : 'Build: ') + plan.subject;
       var meta = document.createElement('span');
       meta.className = 'plan-build-option-meta';
-      meta.textContent = plan.typeLabel + (plan.levelLabel ? ' · ' + plan.levelLabel : '') + (built ? ' · Built' : '');
+      // Type only: a plan never shows a level (levels are set in Settings). A
+      // plan kept in this browser from before may still carry one; it is ignored.
+      meta.textContent = plan.typeLabel + (built ? ' · Built' : '');
       b.appendChild(head);
       b.appendChild(meta);
       b.addEventListener('click', function () { applyPlan(plan, sequence); });
@@ -209,12 +211,12 @@
     // ── Save to Ideas ──────────────────────────────────────────────────────
     // An unbuilt planned study can go to the member's Study Ideas
     // (routes/study-ideas.js) instead: its subject becomes the idea's title,
-    // with its type and level. The server skips a title already listed.
+    // with its type. The server skips a title already listed.
     function postIdea(plan) {
       return fetch('/api/study-ideas', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ title: plan.subject, type: plan.type || null, level: plan.level || null }),
+        body:    JSON.stringify({ title: plan.subject, type: plan.type || null }),
       }).then(function (r) {
         return r.json().catch(function () { return null; }).then(function (data) {
           if (!data || !data.success) throw new Error((data && data.error) || 'That couldn\'t be saved to your Study Ideas. Please try again.');
@@ -399,7 +401,7 @@
       saveState();
       render();
       addSystemMsg('Filled in the study creator: “' + plan.subject + '” — ' + plan.typeLabel +
-        (plan.levelLabel ? ', ' + plan.levelLabel : '') + '. Review it and click Generate Study.');
+        '. Review it and click Generate Study.');
 
       // Show the member the filled-in creator (it's above the panel when stacked).
       var gen = document.getElementById('generateBtn');

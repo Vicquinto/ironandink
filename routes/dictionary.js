@@ -9,6 +9,15 @@ const { createJsonStore } = require('../lib/jsonStore');
 const { injectWithAttribution, SCRIPTURE_RULE } = require('../lib/asv');
 const eastons = require('../lib/eastons');
 const geo     = require('../lib/geo');
+const { memberReadingLevel, sessionSettings } = require('../lib/member-levels');
+const { generateCompleteStudy, IncompleteStudyError, ANSWER_CONTINUE_INSTRUCTION } = require('../lib/study-complete');
+const { startKeepAlive } = require('../lib/keep-alive');
+
+// AI definitions (Define, the Bible Dictionary's "Ask Iron & Ink", Writing's
+// word tooltip): a ceiling far above a 2–3 sentence answer; one that still
+// reaches it is continued, never shown cut off.
+const DEFINE_MAX_TOKENS = 1000;
+const ANSWER_UNFINISHED_MESSAGE = "We couldn't finish this answer. Please try again.";
 
 // Ancient-places gazetteer for the tooltip maps — loaded once at startup (a
 // missing geo/ folder logs one warning and the maps simply never appear).
@@ -77,18 +86,39 @@ const PROMPT_COMMON =
 
 async function fetchAnthropicDefinition(term, system) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  const message = await client.messages.create({
-    model:      'claude-sonnet-4-6',
-    max_tokens: 150,
-    system,
-    messages:   [{ role: 'user', content: 'Define: ' + term }],
+  // Continued (up to two times) and joined if it reaches the ceiling; throws
+  // IncompleteStudyError if it can't finish (lib/study-complete.js).
+  const done = await generateCompleteStudy({
+    userMessage: 'Define: ' + term,
+    continueInstruction: ANSWER_CONTINUE_INSTRUCTION,
+    call: (messages) => client.messages.create({
+      model:      'claude-sonnet-4-6',
+      max_tokens: DEFINE_MAX_TOKENS,
+      system,
+      messages,
+    }),
+    // No member data and no term in the log.
+    onLimit: ({ continuations, restarts, outputTokens }) => {
+      console.warn(`[Dict] definition reached max_tokens — output_tokens=${outputTokens} max_tokens=${DEFINE_MAX_TOKENS} continuations_so_far=${continuations} restarts_so_far=${restarts}`);
+    },
   });
-  // Resolve {{place:...}} / {{road:...}} markers against the gazetteer first
-  // (plain names in the text, a map payload alongside), then insert verified
-  // verse text (NASB primary, ASV fallback) for any {{verse:...}} marker, with
-  // the Lockman notice when NASB text appears.
-  const { text, map } = geo.processGeoMarkers(message.content[0].text.trim());
+  if (done.continuations || done.restarts) {
+    console.warn(`[Dict] definition finished after continuations=${done.continuations} restarts=${done.restarts}`);
+  }
+  // Only now, after joining (every text block of every part): resolve
+  // {{place:...}} / {{road:...}} markers against the gazetteer first (plain
+  // names in the text, a map payload alongside), then insert verified verse
+  // text (NASB primary, ASV fallback) for any {{verse:...}} marker, with the
+  // Lockman notice when NASB text appears.
+  const { text, map } = geo.processGeoMarkers(done.text.trim());
   return { definition: injectWithAttribution(text), map };
+}
+
+// The signed-in member's reading-level block for an AI definition — from their
+// Settings, never from the page.
+function readingBlockFor(req) {
+  const panels = req.app.locals.prompts.PANEL_READING_LEVEL;
+  return panels[memberReadingLevel(sessionSettings(req))];
 }
 
 // ─── POST /api/dictionary/define ─────────────────────────────────────────────
@@ -128,7 +158,10 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
     return res.json(out);
   }
 
-  return res.json(await defineBeyondEastons(cleanTerm));
+  // Past Easton's an AI definition may be needed, which can take a while with
+  // a continuation: keep the connection alive (lib/keep-alive.js).
+  const keepAlive = startKeepAlive(res);
+  keepAlive.send(await defineBeyondEastons(cleanTerm, { readingBlock: readingBlockFor(req) }));
 });
 
 // ─── After Easton's: the rest of the Define chain ─────────────────────────────
@@ -140,6 +173,11 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
 // opts.beforeAI: optional async () => boolean, asked just before the AI is
 // called; false stops there and the result is { limited: true }. Webster's and
 // Dictionary API answers never reach it, so they cost nothing against a cap.
+// opts.onAIFailed: optional async () => void, called when the AI was asked but
+// gave no definition (so a capped lookup can be given back).
+// opts.readingBlock: the member's reading-level text (PANEL_READING_LEVEL in
+// server.js, chosen by readingBlockFor), appended LAST to the multi-word
+// (theological) prompt. The single-word prompt is unchanged.
 async function defineBeyondEastons(cleanTerm, opts) {
   const key      = cleanTerm.toLowerCase();
   const beforeAI = opts && opts.beforeAI;
@@ -152,13 +190,22 @@ async function defineBeyondEastons(cleanTerm, opts) {
       if (map) out.map = map;
       return out;
     } catch (err) {
+      if (opts && opts.onAIFailed) {
+        try { await opts.onAIFailed(); } catch (e) { console.error('[Dict] could not give back the lookup:', e.message); }
+      }
+      if (err instanceof IncompleteStudyError) {
+        const i = err.info || {};
+        console.warn(`[Dict] INCOMPLETE — not delivered: reason="${err.reason}" continuations=${i.continuations} restarts=${i.restarts} output_tokens=${(i.outputTokens || []).join('+')}`);
+        return { error: ANSWER_UNFINISHED_MESSAGE };
+      }
       console.error('[Dict] Anthropic error:', err.message);
       return { error: 'Definition unavailable. Try again.' };
     }
   }
 
   if (isMultiWord(cleanTerm)) {
-    return viaAI(PROMPT_THEOLOGICAL, 'theological', 'Iron & Ink (AI, Reformed context)');
+    const block = opts && opts.readingBlock;
+    return viaAI(block ? PROMPT_THEOLOGICAL + '\n\n' + block : PROMPT_THEOLOGICAL, 'theological', 'Iron & Ink (AI, Reformed context)');
   }
 
   // Webster's local index first (falls through if still loading)
@@ -200,6 +247,17 @@ async function takeAiLookup(userId) {
   return !!(r && r.ok);
 }
 
+// Gives back a lookup taken by takeAiLookup when the AI then gave no
+// definition: a failed lookup does not count toward the day's cap.
+async function giveBackAiLookup(userId) {
+  await aiUsageStore.update(list => {
+    const rec = list.find(x => x && x.userId === userId);
+    if (!rec || rec.day !== todayDenver() || !(rec.count > 0)) return { changed: false };
+    rec.count--;
+    return { changed: true };
+  });
+}
+
 router.post('/api/dictionary/fallback', requireAuth, aiLimiter, async (req, res) => {
   const term = String((req.body && req.body.term) || '').replace(/\s+/g, ' ').trim();
   if (!term) return res.status(400).json({ error: 'Term is required.' });
@@ -214,16 +272,23 @@ router.post('/api/dictionary/fallback', requireAuth, aiLimiter, async (req, res)
     return res.json(out);
   }
 
+  // An AI definition can take a while with a continuation: keep the
+  // connection alive (lib/keep-alive.js). Every answer below is JSON in the body.
+  const keepAlive = startKeepAlive(res);
   try {
-    const out = await defineBeyondEastons(term, { beforeAI: () => takeAiLookup(req.session.userId) });
+    const out = await defineBeyondEastons(term, {
+      beforeAI:     () => takeAiLookup(req.session.userId),
+      onAIFailed:   () => giveBackAiLookup(req.session.userId),
+      readingBlock: readingBlockFor(req),
+    });
     if (out.limited) {
-      return res.json({ limited: true, message: "You've used today's " + DICT_AI_DAILY_MAX + " extra lookups. Easton's entries are always available." });
+      return keepAlive.send({ limited: true, message: "You've used today's " + DICT_AI_DAILY_MAX + " extra lookups. Easton's entries are always available." });
     }
-    return res.json(out);
+    return keepAlive.send(out);
   } catch (err) {
     // The usage store could not be read (fail closed): no AI call is made.
     console.error('[Dict] fallback:', err.message);
-    return res.json({ error: 'Definition unavailable. Try again.' });
+    return keepAlive.send({ error: 'Definition unavailable. Try again.' });
   }
 });
 

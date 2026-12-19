@@ -9,12 +9,14 @@ const { injectWithAttribution, NASB_ATTRIBUTION } = require('../lib/asv');
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements, recordStudy } = require('../lib/entitlements');
 const { aiLimiter } = require('../middleware/rateLimit');
-const STORY_GROUPS = require('../data/childrens-stories');
-const { OFFERED_TYPES, STUDY_LEVELS, DEFAULT_STUDY_TYPE, findType, offeredTypeKey, DEFAULT_WAIT_NOTE } = require('../lib/study-types');
+// data/childrens-stories.js (the Children's story shelf) is retired with
+// Children's stories and no longer loaded; the file is kept, unused.
+const { OFFERED_TYPES, DEFAULT_STUDY_TYPE, offeredTypeKey, DEFAULT_WAIT_NOTE } = require('../lib/study-types');
 const { tagStudy, rememberGeneratedMap } = require('../lib/study-map');
 const { ideaOptions } = require('./study-ideas');
-const { normalizeReadingChoice, resolveReadingLevel } = require('../lib/reading-level');
+const { memberStudyLevel, memberReadingLevel, sessionSettings, STUDY_LEVEL_LABELS, READING_LEVEL_LABELS } = require('../lib/member-levels');
 const { STUDY_MAX_TOKENS, generateCompleteStudy, IncompleteStudyError } = require('../lib/study-complete');
+const { startKeepAlive } = require('../lib/keep-alive');
 
 const router = express.Router();
 
@@ -36,17 +38,10 @@ const STUDY_LEVEL_INSTRUCTIONS = {
   foundations: "WRITING REGISTER: FOUNDATIONAL. Write for a reader who is new to this topic, in patient, accessible prose that explains its reasoning step by step rather than assuming familiarity with how these arguments typically run. TERMINOLOGY: assume very little theological vocabulary — nearly every specialized term (theological, confessional, or original-language) must be carried in plain language the first time it appears, per the Core Governing Principle; err strongly toward carrying a term rather than assuming it. DEPTH OF ENTRY: teach at the introductory stratum — this is the intro course, not the graduate seminar taught slowly. Assume NO prior theological training. Establish the core, settled doctrine itself: what it is and why it matters. Do NOT open advanced intramural debates, contested edge cases, lapsarian-type controversies, or scholarly nuances that assume a foundation the reader does not yet have — those belong at the Standard and Advanced levels. This is NOT about producing less content or a narrower study: the study is still complete, whole, and satisfying; it simply enters the material at the foundational stratum. RESOLVE WHAT YOU RAISE: whatever hard questions the study does raise must still be fully resolved in-line and never left dangling, per the Core Governing Principle — but at this level, do not RAISE the advanced debates in the first place.",
   journeyman:  "WRITING REGISTER: STANDARD. Write in normal prose for a capable adult reader with some working theological vocabulary and familiarity with how Reformed argumentation typically proceeds. TERMINOLOGY: do NOT assume fluency with confessional or historical-theological shorthand — terms such as 'confessionally Reformed,' 'the affections,' 'federal headship,' 'covenant of grace,' 'common grace,' and similar specialized or confessional language must still be carried plainly the first time they appear, per the Core Governing Principle; these are specialized, not basic. You may move briskly past genuinely common terms, but when in doubt, carry it. DEPTH OF ENTRY: teach at the intermediate stratum. Assume the foundational doctrine is already in place, and build its main contours and most important nuances on top of it: introduce the significant distinctions and debates that matter for a real understanding of the subject — but do not go exhaustively into every scholarly controversy or fine edge case (those belong at the Advanced level). The study remains complete and whole; it simply enters above the introductory stratum. RESOLVE WHAT YOU RAISE: every hard question and objection the study raises must be resolved in-line, never deferred to the reader, per the Core Governing Principle.",
   scholar:     "WRITING REGISTER: ADVANCED. Write in sophisticated prose for a reader comfortable with theological vocabulary, confessional language, and the typical shape of Reformed exegetical and doctrinal argument; you need not pause for common terms. TERMINOLOGY: assume comfort with standard theological, confessional, and exegetical vocabulary, but still carry genuinely rare, technical, or contested terms the first time they appear, per the Core Governing Principle — fluency is not omniscience. DEPTH OF ENTRY: teach at the advanced stratum — the graduate seminar. Assume the foundation and the main contours are already known, and go to the full depth of the subject: the intramural debates, the historical development, the contested edges, and the hard nuances. RESOLVE WHAT YOU RAISE: every hard question and objection the study raises must be resolved in-line, never deferred to the reader, per the Core Governing Principle.",
-  // Children's is a STORY MODE, not a writing register. This entry exists only so the
-  // resolve gate below accepts studyLevel='children'; the actual system prompt is built
-  // in the special-case branch (CORE + children story prompt) and this register text is
-  // NOT appended for children. See the systemPrompt assembly below.
+  // RETIRED with Children's stories (December 19, 2026): never used for a new
+  // study. A saved "children" setting now means Apprentice (lib/member-levels.js).
   children:    "WRITING REGISTER: CHILDREN'S STORY. Write for a young child (roughly ages 4 to 10) as a warm, gentle storyteller — but the full story-mode instructions govern this level and are supplied separately.",
 };
-
-function getStudyLevelInstruction(settings) {
-  const level = (settings && settings.studyLevel) || 'journeyman';
-  return STUDY_LEVEL_INSTRUCTIONS[level] || STUDY_LEVEL_INSTRUCTIONS.journeyman;
-}
 
 const CATEGORIES = [
   {
@@ -149,48 +144,24 @@ function buildTopicBrowser() {
     </div>`).join('');
 }
 
-// Type cards and level options come from the shared list (lib/study-types.js),
+// Type cards come from the shared list (lib/study-types.js),
 // so the picker, Suggest a study type and the Study Planner never drift apart.
 // Only OFFERED types get a card; retired ones (Open) are never offered anew.
 function buildTypePicker() {
   return OFFERED_TYPES.map(t => {
     const active = t.key === DEFAULT_STUDY_TYPE;
     return `
-      <button class="study-type-option${active ? ' study-type-option--active' : ''}" data-type="${escapeHtml(t.key)}"${t.noStoryMode ? ' data-no-story="true"' : ''}${t.waitNote ? ' data-wait-note="' + escapeHtml(t.waitNote) + '"' : ''}${t.hint ? ' data-hint="' + escapeHtml(t.hint) + '"' : ''} role="radio" aria-checked="${active}">
+      <button class="study-type-option${active ? ' study-type-option--active' : ''}" data-type="${escapeHtml(t.key)}"${t.waitNote ? ' data-wait-note="' + escapeHtml(t.waitNote) + '"' : ''}${t.hint ? ' data-hint="' + escapeHtml(t.hint) + '"' : ''} role="radio" aria-checked="${active}">
         <span class="study-type-name">${escapeHtml(t.label)}</span>
         <span class="study-type-sub">${escapeHtml(t.desc)}</span>
       </button>`;
   }).join('');
 }
 
-function buildLevelOptions() {
-  return STUDY_LEVELS.map(l =>
-    `<option value="${escapeHtml(l.key)}">${escapeHtml(l.label)}</option>`
-  ).join('\n          ');
-}
-
-// Children's story shelf — twin of buildTopicBrowser() using the SAME accordion
-// markup (.topic-category / .topic-cat-header / .topic-cat-body) so it reuses the
-// existing CSS and the existing .topic-cat-header accordion click handler. The
-// leaf buttons carry a DISTINCT class (.story-item) so they get the Children's
-// fill+focus handler, not the adult .topic-item handler. Groups render collapsed.
-function buildStoryBrowser() {
-  return STORY_GROUPS.map((grp, i) => `
-    <div class="topic-category" id="story-cat-${i}">
-      <button class="topic-cat-header" data-idx="story-${i}">
-        <span class="topic-cat-name">${grp.name}</span>
-        <span class="topic-cat-chevron">&#9660;</span>
-      </button>
-      <div class="topic-cat-body">
-        ${grp.stories.map(s => `
-          <button class="story-item" data-topic="${s.replace(/"/g, '&quot;')}">${s}</button>
-        `).join('')}
-      </div>
-    </div>`).join('');
-}
-
 // ─── GET /study ──────────────────────────────────────────────────────────────
 router.get('/study', requireAuth, (req, res) => {
+  const studyLevel   = memberStudyLevel(sessionSettings(req));
+  const readingLevel = memberReadingLevel(sessionSettings(req));
   const content = `
     <div class="page-header">
       <h2 class="page-title">Study</h2>
@@ -231,8 +202,6 @@ router.get('/study', requireAuth, (req, res) => {
         <div class="ideas-form-row ideas-form-opts">
           <label class="ideas-opt"><span class="ideas-opt-label">Type</span>
             <select id="ideaTypeSelect" class="study-level-select" aria-label="Study type (optional)"></select></label>
-          <label class="ideas-opt" id="ideaLevelField"><span class="ideas-opt-label">Level</span>
-            <select id="ideaLevelSelect" class="study-level-select" aria-label="Study level (optional)"></select></label>
           <span class="ideas-form-btns">
             <button type="submit" class="btn-primary ideas-save-btn" id="ideaSaveBtn">Add idea</button>
             <button type="button" class="btn-warm" id="ideaCancelEditBtn" hidden>Cancel</button>
@@ -256,29 +225,6 @@ router.get('/study', requireAuth, (req, res) => {
     <div class="study-search-bar">
       <input type="text" id="topicInput" class="form-input study-topic-input"
              placeholder="Study any topic..." autocomplete="off">
-      <!-- Study level (how much the reader already knows) and reading level (how
-           the study is worded; lib/reading-level.js), side by side. study.js hides
-           the study level for Explore, the reading level for Children's, and the
-           "Match my study level" option for Explore. -->
-      <div class="study-level-group" id="studyLevelGroup">
-      <div class="study-level-field" id="studyLevelField">
-        <label class="form-label" for="studyLevelSelect">Study Level</label>
-        <select id="studyLevelSelect" class="study-level-select" aria-describedby="studyLevelCaption">
-          ${buildLevelOptions()}
-        </select>
-        <span class="study-level-caption" id="studyLevelCaption">How much you already know</span>
-      </div>
-      <div class="study-level-field" id="readingLevelField">
-        <label class="form-label" for="readingLevelSelect">Reading Level</label>
-        <select id="readingLevelSelect" class="study-level-select" aria-describedby="readingLevelCaption">
-          <option value="match">Match my study level</option>
-          <option value="middle">Middle school</option>
-          <option value="high">High school</option>
-          <option value="college">College</option>
-        </select>
-        <span class="study-level-caption" id="readingLevelCaption">How the study is worded</span>
-      </div>
-      </div>
       <button id="generateBtn" class="btn-primary">Generate Study</button>
       <button id="appointedStudyBtn" class="btn-warm">Appointed Study</button>
       <button id="suggestTypeBtn" class="btn-warm" disabled>Suggest a study type</button>
@@ -286,6 +232,10 @@ router.get('/study', requireAuth, (req, res) => {
     <!-- The selected type's hint line (lib/study-types.js hint; the card's
          data-hint), filled by study.js with textContent. Hidden for types without one. -->
     <p class="study-type-hint" id="studyTypeHint" hidden></p>
+    <!-- The member's own levels, set in Settings only (lib/member-levels.js).
+         The server reads the same settings for every study. Explore has no
+         study level, so study.js hides that part while Explore is selected. -->
+    <p class="study-levels-line" id="studyLevelsLine">Written for you at <span id="studyLevelsLineStudy">${escapeHtml(STUDY_LEVEL_LABELS[studyLevel])} level, </span>${escapeHtml(READING_LEVEL_LABELS[readingLevel])} reading &#183; <a href="/settings#study-preferences" id="studyLevelsLink">Change in Settings</a></p>
     </div>
 
     <section class="plan-panel" id="planPanel" aria-label="Plan a Study" hidden>
@@ -318,11 +268,6 @@ router.get('/study', requireAuth, (req, res) => {
         </div>
       </div>
     </section>
-    </div>
-
-    <div id="childrensStoryPicker" class="topic-browser" style="display:none;">
-      <p class="topic-browser-label">Browse Bible stories &#8212; tap a group, then tap a story:</p>
-      ${buildStoryBrowser()}
     </div>
 
     <div class="study-length-picker" id="studyLengthPicker" aria-label="Study length" style="display:none;">
@@ -408,11 +353,9 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=38"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>
+    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=39"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
-window.USER_STUDY_LEVEL = ${inlineJson((req.session.user && req.session.user.settings && req.session.user.settings.studyLevel) || 'journeyman')};
-window.USER_READING_LEVEL = ${inlineJson(normalizeReadingChoice(req.session.user && req.session.user.settings && req.session.user.settings.readingLevel))};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
 window.NASB_ATTRIBUTION = ${inlineJson(NASB_ATTRIBUTION)};
 window.PLANNER_BOOT    = ${inlineJson({ userKey: req.session.userId })};
@@ -702,12 +645,14 @@ function isContentFilterError(err) {
 // continuations, or the AI service failed partway). Never any partial text.
 const STUDY_UNFINISHED_MESSAGE = "We couldn't finish this study. Please try again.";
 router.post('/api/study/generate', requireAuth, async (req, res) => {
-  const { topic, studyLevel, studyType, length, readingLevel: readingChoiceIn } = req.body;
+  // Any studyLevel / readingLevel in the body is ignored: both come from the
+  // member's settings (lib/member-levels.js), for every way into a study.
+  const { topic, studyType, length } = req.body;
   if (!topic || !topic.trim()) {
     return res.status(400).json({ success: false, error: 'Topic is required.' });
   }
 
-  const userSettings  = req.session.user && req.session.user.settings;
+  const userSettings  = sessionSettings(req);
   // All study Scripture is verified text inserted by the server via {{verse:...}}
   // markers (NASB 1995 primary from the local cache, ASV as a silent per-verse
   // fallback) — the model never writes verse text. New studies carry the NASB 1995
@@ -730,8 +675,9 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     IRON_INK_OPPOSING_PROMPT,
     IRON_INK_OPPOSING_DEPTH,
     IRON_INK_READING_LEVEL,
-    children: IRON_INK_CHILDREN_STORY_PROMPT,
   } = req.app.locals.prompts;
+  // The children's story prompt (IRON_INK_CHILDREN_STORY_PROMPT) is retired:
+  // nothing here reads it, whatever level is sent.
 
   // Study-type → prompt map. Doctrinal is the default (unchanged legacy behavior).
   const STUDY_TYPE_PROMPTS = {
@@ -752,31 +698,15 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   const resolvedStudyType = (offeredKey && STUDY_TYPE_PROMPTS[offeredKey]) ? offeredKey : 'doctrinal';
   const studyPrompt       = STUDY_TYPE_PROMPTS[resolvedStudyType];
 
-  let resolvedStudyLevel = (studyLevel && STUDY_LEVEL_INSTRUCTIONS[studyLevel])
-    ? studyLevel
-    : ((userSettings && userSettings.studyLevel) || 'journeyman');
-  // A type marked noStoryMode (Opposing Views) never becomes a children's story:
-  // Children's is coerced to Apprentice, whether it was sent or came from the
-  // member's default setting. The page disables the option too; this is the
-  // server-side guarantee.
-  const typeDef = findType(resolvedStudyType);
-  if (resolvedStudyLevel === 'children' && typeDef && typeDef.noStoryMode) resolvedStudyLevel = 'foundations';
+  // The member's study level from Settings (a saved "children" is Apprentice).
+  const resolvedStudyLevel = memberStudyLevel(userSettings);
   const studyLevelInstruction = STUDY_LEVEL_INSTRUCTIONS[resolvedStudyLevel] || STUDY_LEVEL_INSTRUCTIONS.journeyman;
 
-  // Children's is a STORY MODE, not a writing register. When selected it OVERRIDES the
-  // study type entirely: the system prompt is CORE + the children story prompt alone —
-  // the chosen type prompt and the level register are both dropped, so a Children's
-  // study is always a narrative regardless of which type card was selected. Modeled on
-  // the explore special-case below.
-  //
-  // Depth rule (non-children): the writing register (studyLevel) applies to every type
-  // EXCEPT explore (doctrinal, historical, scripture, and open all get the level prefix).
-  // Explore has no depth dial by design, so it alone gets no level-register prefix —
-  // its system prompt is CORE + the Explore prompt alone.
+  // Depth rule: the writing register (studyLevel) applies to every type EXCEPT
+  // explore. Explore has no depth dial by design, so it alone gets no
+  // level-register prefix — its system prompt is CORE + the Explore prompt.
   let systemPrompt;
-  if (resolvedStudyLevel === 'children') {
-    systemPrompt = IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_CHILDREN_STORY_PROMPT;
-  } else if (resolvedStudyType === 'explore') {
+  if (resolvedStudyType === 'explore') {
     systemPrompt = IRON_INK_CORE_PROMPT + '\n\n' + studyPrompt;
   } else {
     systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + studyPrompt;
@@ -787,16 +717,10 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     const depthBlock = IRON_INK_OPPOSING_DEPTH[resolvedStudyLevel] || IRON_INK_OPPOSING_DEPTH.journeyman;
     systemPrompt += '\n\n' + depthBlock;
   }
-  // Reading level (how the study is worded), LAST of all, every type except a
-  // Children's story. The member's choice comes with the request; a page that
-  // sends none (an old cached page) falls back to their saved choice. Anything
-  // missing or unknown is "match", which follows the resolved study level
-  // (Explore + match = high). lib/reading-level.js.
-  const readingChoice = normalizeReadingChoice(readingChoiceIn !== undefined
-    ? readingChoiceIn
-    : (userSettings && userSettings.readingLevel));
-  const resolvedReadingLevel = resolveReadingLevel({ choice: readingChoice, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType });
-  if (resolvedReadingLevel && IRON_INK_READING_LEVEL && IRON_INK_READING_LEVEL[resolvedReadingLevel]) {
+  // Reading level (how the study is worded), LAST of all, every type: the
+  // member's setting ("match", missing or unknown is High school).
+  const resolvedReadingLevel = memberReadingLevel(userSettings);
+  if (IRON_INK_READING_LEVEL && IRON_INK_READING_LEVEL[resolvedReadingLevel]) {
     systemPrompt += '\n\n' + IRON_INK_READING_LEVEL[resolvedReadingLevel];
   }
 
@@ -828,7 +752,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
     : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${topic.trim()}\n\n${scriptureReminder}`;
   // One ceiling for every study — all types, all levels, Explore, Opposing
-  // Views and Children's stories: STUDY_MAX_TOKENS (lib/study-complete.js).
+  // Views: STUDY_MAX_TOKENS (lib/study-complete.js).
   // Thinking counts toward it. Length is set by the prompts, not by this; it
   // is a backstop, and a study that still reaches it is continued, never
   // delivered cut off (generateCompleteStudy).
@@ -849,17 +773,8 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   // is what the client checks. (Every check that needs another status — topic,
   // free-study limit — has already answered above.) Nothing is written but
   // spaces until the study is finished: never any partial text.
-  res.status(200);
-  res.set('Content-Type', 'application/json; charset=utf-8');
-  res.set('Cache-Control', 'no-store');
-  res.set('X-Accel-Buffering', 'no'); // nginx: pass the spaces through, don't buffer
-  res.flushHeaders();
-  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(' '); }, 15000);
-  res.on('close', () => clearInterval(heartbeat));
-  const sendJson = (body) => {
-    clearInterval(heartbeat);
-    if (!res.writableEnded) res.end(JSON.stringify(body));
-  };
+  const keepAlive = startKeepAlive(res);   // lib/keep-alive.js
+  const sendJson  = keepAlive.send;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const attemptStart = Date.now();

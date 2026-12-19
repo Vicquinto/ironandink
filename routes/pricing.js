@@ -35,13 +35,12 @@ router.get('/pricing', (req, res) => {
 
   // Both columns render from the SAME ordered row list so the eye compares
   // row-by-row. Included => maroon check; member-only on the Free column => a
-  // muted grey dash (reads as "available above", not a hard "no"); the two study
-  // rows show quantities.
+  // muted grey dash (reads as "available above", not a hard "no"); the study
+  // row shows a quantity.
   const CHECK = '<span class="feat-check">&#10003;</span>';
   const DASH  = '<span class="feat-dash">&ndash;</span>';
   const ROWS = [
     { label: 'Bible studies',                                          free: `${FREE_STUDY_LIMIT} / month`, member: 'Unlimited' },
-    { label: "Children&#39;s studies",                                 free: 'within your 5',               member: 'Unlimited' },
     { label: 'Full Scripture',                                         free: CHECK,                         member: CHECK },
     { label: 'Join any Live Room',                                     free: CHECK,                         member: CHECK },
     { label: 'Dialogue',                                               free: DASH,                          member: CHECK },
@@ -118,7 +117,7 @@ router.get('/pricing', (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Membership — Iron &amp; Ink</title>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/styles.css?v=137">
+  <link rel="stylesheet" href="/css/styles.css?v=138">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <style>
     body { font-family: 'EB Garamond', Georgia, serif; }

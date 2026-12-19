@@ -1,5 +1,8 @@
 // ─── Children's story shelf — curated Bible-story picker ─────────────────────
 //
+// RETIRED (December 19, 2026) with Children's stories: the Study page no longer
+// shows this shelf and nothing loads this file. Kept, unused, for reference.
+//
 // Rendered server-side into the Study page by routes/study.js (buildStoryBrowser),
 // shown only while the Children's study level is selected. Each group becomes one
 // collapsible accordion category; each story becomes a .story-item button that

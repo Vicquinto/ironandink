@@ -8,6 +8,7 @@ const { injectWithAttribution, injectVersesTracked, NASB_ATTRIBUTION_MD } = requ
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
 const { sanitizeArticleHtml } = require('../lib/articleHtml');
+const { memberStudyLevel } = require('../lib/member-levels');
 
 // Cache-busters for the Writing page's own assets (bump when they change).
 const QUILL_ASSET_VER   = '2.0.3';
@@ -35,7 +36,10 @@ const STUDY_LEVEL_INSTRUCTIONS = {
 };
 
 function getStudyLevelInstruction(settings) {
-  const level = (settings && settings.studyLevel) || 'journeyman';
+  // The member's study level, read the one shared way (lib/member-levels.js):
+  // a saved "children" (Children's stories were retired) is Apprentice;
+  // missing or unknown is Journeyman, as before.
+  const level = memberStudyLevel(settings);
   return STUDY_LEVEL_INSTRUCTIONS[level] || STUDY_LEVEL_INSTRUCTIONS.journeyman;
 }
 const ARTICLES_PATH = path.join(__dirname, '../data/articles.json');
@@ -494,7 +498,7 @@ router.post('/api/articles', requireAuth, (req, res) => {
       status:     cleanStatus(status, 'Draft'),
       conversation: conversation || [],
       pendingMessage: pendingMessage || '',
-      studyLevel: (userSettings && userSettings.studyLevel) || 'journeyman',
+      studyLevel: memberStudyLevel(userSettings),
       createdAt:  now,
       updatedAt:  now,
     };

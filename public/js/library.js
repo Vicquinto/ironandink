@@ -3235,6 +3235,22 @@
     footer.style.display = (canPin || canShare) ? 'flex' : 'none';
   }
 
+  // A failed answer leaves nothing to pin or share: the footer goes, and with it
+  // the last answer's pin and broadcast payloads.
+  function ucpHideAnswerFooter() {
+    ucpLastPin          = null;
+    ucpLastPinned       = false;
+    ucpPendingBroadcast = null;
+    if (!ucpEl) return;
+    ucpEl.querySelector('.ucp-footer').style.display    = 'none';
+    ucpEl.querySelector('.ucp-pin-btn').style.display   = 'none';
+    ucpEl.querySelector('.ucp-share-btn').style.display = 'none';
+  }
+  var UCP_UNFINISHED = "We couldn't finish this answer. Please try again.";
+  function ucpFailHtml(msg) {
+    return '<span style="color:#5a0a0a;font-style:italic;">' + esc(msg || UCP_UNFINISHED) + '</span>';
+  }
+
   function ucpPinLabel() {
     return ucpScriptureNotes() ? 'Pin to Chapter Notes' : 'Pin to Notepad';
   }
@@ -3320,7 +3336,8 @@
           body.innerHTML = '<span style="color:#6B4226;font-style:italic;">' +
             esc(data.message || ('No definition found for “' + term + '”.')) + '</span>';
         } else if (data.error) {
-          body.innerHTML = '<span style="color:#5a0a0a;font-style:italic;">' + esc(data.error) + '</span>';
+          body.innerHTML = ucpFailHtml(data.error);
+          ucpHideAnswerFooter();
         } else {
           // Provenance caption (Accordance-style): show which source answered —
           // Easton's Bible Dictionary, Webster's, etc. — beneath the definition.
@@ -3340,7 +3357,8 @@
         var t = ucpEl.querySelector('.ucp-thread'); t.scrollTop = t.scrollHeight;
       })
       .catch(function () {
-        body.innerHTML = '<span style="color:#5a0a0a;font-style:italic;">Definition unavailable.</span>';
+        body.innerHTML = ucpFailHtml();
+        ucpHideAnswerFooter();
       });
   }
 
@@ -3763,6 +3781,20 @@
     ucpRunAsk(q);
   }
 
+  // An answer that couldn't be finished (or any failure): no partial text,
+  // nothing added to the conversation, nothing to pin or share, and the typed
+  // question goes back in the box so trying again is one click. (Explore with no
+  // typed text has nothing to put back.)
+  function ucpAskFailed(body, msg, q) {
+    body.innerHTML = ucpFailHtml(msg);
+    ucpHistory.pop();   // drop the unanswered user turn
+    ucpHideAnswerFooter();
+    var input = ucpEl.querySelector('.ucp-input');
+    if (input && !input.value.trim() && q && q !== 'Please explore and explain this passage.' && !ucpOrigWordAsk(q)) input.value = q;
+  }
+  // "Explain this word" builds its own question; it isn't something the member typed.
+  function ucpOrigWordAsk(q) { return /^Explain .+ in .+\.$/.test(q) && !!ucpOrigWord; }
+
   // Shared ask runner used by both Ask and Explore. First turn folds context in:
   // grounded → selection preamble (mirrors the old #inlineChatModal); ungrounded →
   // topic-only preamble (mirrors #askAiPanel). Later turns are pure history mode.
@@ -3815,15 +3847,12 @@
               geo:        ucpGeoRefs(data.map) },
             'Explore', data.answer, ucpGrounded ? ucpSelection : q);
         } else {
-          body.innerHTML = '<span style="color:#5a0a0a;font-style:italic;">Error: ' +
-            esc(data.error || 'Failed.') + '</span>';
-          ucpHistory.pop();   // drop the unanswered user turn
+          ucpAskFailed(body, data.error, q);
         }
       })
-      .catch(function (err) {
-        body.innerHTML = '<span style="color:#5a0a0a;font-style:italic;">Error: ' +
-          esc(err.message) + '</span>';
-        ucpHistory.pop();
+      .catch(function () {
+        // A dropped connection or a gateway timeout: the same plain message.
+        ucpAskFailed(body, null, q);
       })
       .then(function () {
         btn.disabled = false;

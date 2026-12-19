@@ -44,144 +44,41 @@
   const confirmSaveBtn  = document.getElementById('confirmSaveBtn');
   const cancelSaveBtn   = document.getElementById('cancelSaveBtn');
   const topicBrowser    = document.getElementById('topicBrowser');
-  const childrensStoryPicker = document.getElementById('childrensStoryPicker');
   const stars           = document.querySelectorAll('.star');
   const fontDecBtn        = document.getElementById('fontDecBtn');
   const fontResetBtn      = document.getElementById('fontResetBtn');
   const fontIncBtn        = document.getElementById('fontIncBtn');
-  const studyLevelSelect  = document.getElementById('studyLevelSelect');
   const studyTypePicker   = document.getElementById('studyTypePicker');
-  const studyLevelField   = document.getElementById('studyLevelField');
-  const readingLevelSelect = document.getElementById('readingLevelSelect');
-  const readingLevelField  = document.getElementById('readingLevelField');
-  const studySearchBar     = document.querySelector('.study-search-bar');
   const guideReadingLevel  = document.getElementById('guideReadingLevel');
+  const levelsLineStudy    = document.getElementById('studyLevelsLineStudy');
+  const levelsLink         = document.getElementById('studyLevelsLink');
 
-  // ── Reading level (how the study is worded) ─────────────────────────────────
-  // Separate from the study level (how much the reader already knows). The
-  // member's saved choice (match / middle / high / college) seeds the select;
-  // a change they make is saved to their account. Explore has no study level, so
-  // its "Match my study level" option is taken out of the list and a saved
-  // "match" shows (and is sent) as High school — the saved choice itself is
-  // untouched, and comes back when they leave Explore. Children's hides the
-  // control; the server ignores the value there. Server: lib/reading-level.js.
-  var READING_CHOICES = ['match', 'middle', 'high', 'college'];
-  var readingChoice   = 'match';   // the member's own choice (what is saved)
-  // The option element itself is removed for Explore and put back after, since
-  // iOS Safari ignores the hidden attribute on <option>.
-  var readingMatchOpt = readingLevelSelect ? readingLevelSelect.querySelector('option[value="match"]') : null;
-
-  function updateReadingLevelUI() {
-    if (!readingLevelSelect) return;
-    var isExplore  = selectedType === 'explore';
-    // Children's wins over every type on the server (even Explore, whose own
-    // level field is hidden), so the reading level is hidden whenever it's set.
-    var isChildren = !!(studyLevelSelect && studyLevelSelect.value === 'children');
-    if (readingMatchOpt) {
-      var attached = readingMatchOpt.parentNode === readingLevelSelect;
-      if (isExplore && attached) readingLevelSelect.removeChild(readingMatchOpt);
-      if (!isExplore && !attached) readingLevelSelect.insertBefore(readingMatchOpt, readingLevelSelect.firstChild);
-    }
-    readingLevelSelect.value = (isExplore && readingChoice === 'match') ? 'high' : readingChoice;
-    if (readingLevelField) readingLevelField.style.display = isChildren ? 'none' : '';
-    // The topic box and buttons drop to the captions' baseline only while a
-    // level field (with its caption) is showing beside them.
-    if (studySearchBar) {
-      var levelShown   = studyLevelField && studyLevelField.style.display !== 'none';
-      var readingShown = readingLevelField && readingLevelField.style.display !== 'none';
-      studySearchBar.classList.toggle('has-level-captions', !!(levelShown || readingShown));
-    }
+  // ── The member's levels ─────────────────────────────────────────────────────
+  // Both are set in Settings only; the server reads them for every study and
+  // ignores any level a page sends. The page shows them in one quiet line
+  // (#studyLevelsLine, rendered by the server from the same settings). Explore
+  // has no study level, so that part of the line is hidden while it is selected.
+  function updateLevelsLine() {
+    if (levelsLineStudy) levelsLineStudy.hidden = (selectedType === 'explore');
   }
 
-  if (readingLevelSelect) {
-    var seedReadingLevel = function () {
-      readingChoice = READING_CHOICES.indexOf(window.USER_READING_LEVEL) !== -1 ? window.USER_READING_LEVEL : 'match';
-      updateReadingLevelUI();
-    };
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', seedReadingLevel);
-    } else {
-      seedReadingLevel();
-    }
-    readingLevelSelect.addEventListener('change', function () {
-      if (READING_CHOICES.indexOf(readingLevelSelect.value) === -1) return;
-      readingChoice = readingLevelSelect.value;
-      fetch('/api/settings/reading-level', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ readingLevel: readingChoice }),
-      }).catch(function () {});
+  // Going to Settings from the line and coming back in the same tab keeps the
+  // topic and study type as they were (sessionStorage: this tab only, kept for
+  // 30 minutes, used once).
+  var RETURN_KEY = 'ironink.studyCreatorReturn';
+  if (levelsLink) {
+    levelsLink.addEventListener('click', function () {
+      try {
+        sessionStorage.setItem(RETURN_KEY, JSON.stringify({
+          topic: topicInput ? topicInput.value : '', type: selectedType, at: Date.now(),
+        }));
+      } catch (e) { /* storage unavailable — nothing to keep */ }
     });
   }
 
-  // ── Level selector — seed from server-saved preference, persist on change ─
-  if (studyLevelSelect) {
-    // Seed the select lazily: read window.USER_STUDY_LEVEL at the point of use,
-    // not at init. study.js can execute before the inline <script> that assigns
-    // window.USER_STUDY_LEVEL, so reading it at init would always fall back to
-    // 'journeyman'. Deferring to DOMContentLoaded (or running now if the document
-    // is already parsed) guarantees the global exists first — ordering-independent.
-    var seedStudyLevel = function () {
-      studyLevelSelect.value = window.USER_STUDY_LEVEL || 'journeyman';
-    };
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () { seedStudyLevel(); updateStoryModeUI(); });
-    } else {
-      seedStudyLevel();
-      updateStoryModeUI();
-    }
-    studyLevelSelect.addEventListener('change', function () {
-      updateStoryModeUI();
-      fetch('/api/settings/study-level', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ studyLevel: studyLevelSelect.value }),
-      });
-    });
-  }
-
-  // ── Children's = STORY MODE ─────────────────────────────────────────────────
-  // Children's overrides the study type entirely (the server builds a narrative
-  // prompt and ignores whichever type card is selected). Reflect that here: dim the
-  // type picker and show a short "Told as a story." note. Purely cosmetic — the
-  // server enforces the override regardless of what the client shows.
-  var storyModeNote = null;
-
-  // Which "shelf" shows in the input/browser state: the Children's story picker
-  // when Children's is selected, the adult curated topic browser otherwise. Called
-  // both from updateStoryModeUI (live select change) and from showState('browser'),
-  // so the two never drift out of sync.
+  // The topic browser shows in the input/browser state.
   function applyBrowserVisibility() {
-    var isChildren = studyLevelSelect && studyLevelSelect.value === 'children';
-    if (childrensStoryPicker) childrensStoryPicker.style.display = isChildren ? 'block' : 'none';
-    if (topicBrowser)         topicBrowser.style.display        = isChildren ? 'none'  : 'block';
-  }
-
-  // True only when the input/browser screen is showing (no loading, guide, or save
-  // panel up). Guards the live swap so changing the level while a guide is open
-  // doesn't yank the browser back over it.
-  function onBrowserScreen() {
-    return (!studyLoading || studyLoading.style.display === 'none') &&
-           (!guideArea    || guideArea.style.display    === 'none') &&
-           (!savePanel    || savePanel.style.display    === 'none');
-  }
-
-  // ── Types that refuse Children's (noStoryMode in lib/study-types.js; the card
-  // carries data-no-story) ───────────────────────────────────────────────────
-  // Opposing Views can't become a Bible story, so Children's is disabled while
-  // it is selected, and a Children's choice already made (or filled in by the
-  // planner) becomes Apprentice. Not saved as the member's default level — only
-  // a change they make themselves is. The server coerces it too.
-  function selectedTypeRefusesStory() {
-    var opt = studyTypePicker && studyTypePicker.querySelector('.study-type-option[data-type="' + selectedType + '"]');
-    return !!(opt && opt.getAttribute('data-no-story') === 'true');
-  }
-  function enforceNoStoryMode() {
-    if (!studyLevelSelect) return;
-    var refuse = selectedTypeRefusesStory();
-    var childOpt = studyLevelSelect.querySelector('option[value="children"]');
-    if (childOpt) childOpt.disabled = refuse;
-    if (refuse && studyLevelSelect.value === 'children') studyLevelSelect.value = 'foundations';
+    if (topicBrowser) topicBrowser.style.display = 'block';
   }
 
   // Topic-box hint for the selected type (only Opposing Views has its own).
@@ -202,42 +99,13 @@
     typeHintEl.hidden = !hint;
   }
 
-  function updateStoryModeUI() {
-    if (!studyLevelSelect) return;
-    enforceNoStoryMode();
-    var isChildren = studyLevelSelect.value === 'children';
-    if (studyTypePicker) {
-      studyTypePicker.style.opacity       = isChildren ? '0.45' : '';
-      studyTypePicker.style.pointerEvents = isChildren ? 'none' : '';
-      studyTypePicker.setAttribute('aria-disabled', isChildren ? 'true' : 'false');
-      if (isChildren && !storyModeNote) {
-        storyModeNote = document.createElement('p');
-        storyModeNote.className = 'study-story-mode-note';
-        storyModeNote.textContent = 'Told as a story.';
-        studyTypePicker.parentNode.insertBefore(storyModeNote, studyTypePicker.nextSibling);
-      }
-      if (storyModeNote) storyModeNote.style.display = isChildren ? '' : 'none';
-    }
-    // Swap the story shelf for the adult browser (only while the browser screen is
-    // up, so it doesn't pop open over a study in progress).
-    if (onBrowserScreen()) applyBrowserVisibility();
-    // The reading level follows the study level (hidden for Children's) and the
-    // type (no "Match" option for Explore).
-    updateReadingLevelUI();
-  }
-
-  // ── Study-type picker — Doctrinal (default) / Explore / Historical / Scripture ──
-  // The Study Level (writing register) control is meaningful for every type except
-  // Explore (which has no depth dial by design), so the level field is hidden only
-  // while Explore is selected and shown for all other types, including Scripture & Verse.
+  // ── Study-type picker ────────────────────────────────────────────────────────
+  // A type change updates the topic placeholder, the type's hint line and the
+  // levels line (Explore shows only the reading level).
   function updateLevelVisibility() {
     updateTopicPlaceholder();
     updateTypeHint();
-    if (!studyLevelField) return;
-    studyLevelField.style.display = (selectedType === 'explore') ? 'none' : '';
-    // Switching to (or from) a type that refuses Children's re-runs the story
-    // mode UI, so the dimmed picker and the story shelf follow the new level.
-    updateStoryModeUI();
+    updateLevelsLine();
   }
   if (studyTypePicker) {
     studyTypePicker.querySelectorAll('.study-type-option').forEach(function (opt) {
@@ -286,6 +154,22 @@
   // ── Prefill from dialogue gap analysis ───────────────────────────────────
   var urlPrefill = new URLSearchParams(window.location.search).get('studyNext');
   if (urlPrefill && topicInput) { topicInput.value = urlPrefill; topicInput.focus(); }
+
+  // Back from Settings (the levels line's link): put the topic and study type
+  // back as the member left them. A ?studyNext= prefill wins over it.
+  (function restoreAfterSettings() {
+    var saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) || 'null');
+      sessionStorage.removeItem(RETURN_KEY);
+    } catch (e) { saved = null; }
+    if (!saved || typeof saved !== 'object' || !(Date.now() - (saved.at || 0) < 30 * 60 * 1000)) return;
+    if (typeof saved.type === 'string' && saved.type) applyBranchDefaultType(saved.type);
+    if (!urlPrefill && topicInput && typeof saved.topic === 'string' && saved.topic) {
+      topicInput.value = saved.topic;
+      if (typeof syncSuggestEnabled === 'function') syncSuggestEnabled();
+    }
+  })();
 
   // ── Consume pending branch lineage handed off from the Library (4c) ──────────
   // When a Further-Studies button is clicked in the Library, library.js writes
@@ -355,18 +239,6 @@
   document.querySelectorAll('.topic-item').forEach(function (btn) {
     btn.addEventListener('click', function () {
       clearPendingLineage(); // picking a curated topic is a fresh, non-branch intent
-      topicInput.value = btn.dataset.topic;
-      markGenerateReady();
-      generateBtn.focus();
-    });
-  });
-
-  // ── Story item click (Children's story shelf) — fill + focus, no auto-generate.
-  // Same behavior as .topic-item; studyLevel:'children' rides along automatically
-  // since the generate payload reads the live level select.
-  document.querySelectorAll('.story-item').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      clearPendingLineage(); // picking a story is a fresh, non-branch intent
       topicInput.value = btn.dataset.topic;
       markGenerateReady();
       generateBtn.focus();
@@ -802,11 +674,11 @@
 
   // ── Study Planner bridge ─────────────────────────────────────────────────────
   // "Build this study" in the planner (study-planner.js) fills the creator here:
-  // type, level and subject — all already validated server-side against the
-  // real options. Like a curated pick it's a fresh intent (no branch lineage),
-  // and like a suggestion it never locks anything: the member reviews and clicks
-  // Generate as usual. level null = leave the member's current level alone
-  // (e.g. Explore, which has no depth dial).
+  // type and subject — already validated server-side against the real options.
+  // Like a curated pick it's a fresh intent (no branch lineage), and like a
+  // suggestion it never locks anything: the member reviews and clicks Generate
+  // as usual. Levels are never filled in: they come from Settings. A level an
+  // old idea or plan still carries is ignored.
   window.__ironStudyCreator = {
     fill: function (plan) {
       if (!plan || !plan.subject || !topicInput) return false;
@@ -816,11 +688,6 @@
       // applyBranchDefaultType, so an old idea never leaves a stale selection.
       if (studyTypePicker && plan.type) {
         applyBranchDefaultType(plan.type);
-      }
-      if (studyLevelSelect && plan.level &&
-          studyLevelSelect.querySelector('option[value="' + plan.level + '"]')) {
-        studyLevelSelect.value = plan.level;
-        updateStoryModeUI();
       }
       topicInput.value = plan.subject;
       syncSuggestEnabled();
@@ -991,12 +858,11 @@
     // The wait line for the type being generated: its own waitNote (the card's
     // data-wait-note, from lib/study-types.js) or the default. Every way into a
     // study — typed, curated, Appointed, Planner Build, Study Ideas, a branch —
-    // generates here, so this is the one place it is set. Children's is told as
-    // a story whatever the type, so it keeps the default line.
+    // generates here, so this is the one place it is set.
     var patienceMsg = document.getElementById('studyPatienceMsg');
     if (patienceMsg) {
       var typeCard = studyTypePicker && studyTypePicker.querySelector('.study-type-option[data-type="' + selectedType + '"]');
-      var typeNote = (studyLevelSelect && studyLevelSelect.value === 'children') ? '' : (typeCard && typeCard.getAttribute('data-wait-note'));
+      var typeNote = typeCard && typeCard.getAttribute('data-wait-note');
       patienceMsg.textContent = typeNote || patienceMsg.getAttribute('data-default') || patienceMsg.textContent;
     }
 
@@ -1006,7 +872,8 @@
       var res  = await fetch('/api/study/generate', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ topic, length: selectedLength, studyType: selectedType, studyLevel: studyLevelSelect ? studyLevelSelect.value : '', readingLevel: readingLevelSelect ? readingLevelSelect.value : undefined }),
+        // No levels: the server reads both from the member's settings.
+        body:    JSON.stringify({ topic, length: selectedLength, studyType: selectedType }),
         signal:  abortController.signal,
       });
       var data = await res.json();
@@ -1056,7 +923,7 @@
       guideBadge.textContent   = data.translation || 'ASV';
       // The study's type, as the Library card shows it (shared study-badges.js).
       if (guideTypeBadge) guideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(currentGuide.studyType) : '';
-      // The reading level the server actually used (none for a Children's story).
+      // The reading level the server actually used (the member's setting).
       if (guideReadingLevel) guideReadingLevel.innerHTML = window.studyReadingLevelLabel ? window.studyReadingLevelLabel(currentGuide.readingLevel) : '';
       guideBody.innerHTML      = renderMarkdown(data.content);
       window.enhanceFurtherStudies(guideBody);
@@ -1114,7 +981,6 @@
     guideArea.style.display    = 'none';
     savePanel.style.display    = 'none';
     topicBrowser.style.display = 'none';
-    if (childrensStoryPicker) childrensStoryPicker.style.display = 'none';
     stopVerseRotation(); // stop the loading-screen verse rotator on any state change
 
     if (state === 'loading') {
@@ -1125,8 +991,7 @@
     } else if (state === 'save') {
       savePanel.style.display    = 'block';
     } else {
-      // Browser state: show the Children's story shelf or the adult topic browser,
-      // whichever matches the current level.
+      // Browser state: the topic browser.
       applyBrowserVisibility();
     }
   }

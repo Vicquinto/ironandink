@@ -26,7 +26,7 @@ export const TOURS = {
       id:       'study-plan',
       attachTo: { element: '#planStudyBtn', on: 'bottom' },
       title:    'Plan a Study',
-      text:     'Not sure exactly what to study? Talk it through with the planner first. It helps you shape an idea into a clear study, recommends the type and level, and with “Build this study” fills in the creator for you — then you click Generate.',
+      text:     'Not sure exactly what to study? Talk it through with the planner first. It helps you shape an idea into a clear study, recommends the type, and with “Build this study” fills in the creator for you — then you click Generate.',
       buttons:  ['back', 'next'],
     },
     {

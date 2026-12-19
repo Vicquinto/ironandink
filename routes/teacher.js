@@ -35,6 +35,7 @@ const { inProgressList, sectionTitle, resumeText } = require('../lib/teacher-pro
 const { sessionsStore, keptStore, keepLesson } = require('../lib/teacher-store');
 const { notesStore, findRecord } = require('../lib/study-notes');
 const { makeRecap, throughId } = require('../lib/section-recap');
+const { memberStudyLevel } = require('../lib/member-levels');
 const router = express.Router();
 
 const STUDIES_PATH  = path.join(__dirname, '../data/studies.json');
@@ -148,7 +149,10 @@ const TEACHING_LEVEL_INSTRUCTIONS = {
   scholar:     "TEACHING LEVEL: ADVANCED. The reader is comfortable with theological and confessional vocabulary and the shape of Reformed exegetical argument. Be precise and don't pause on common terms. You may engage original-language detail and the confessions more directly.",
 };
 function getTeachingLevelInstruction(settings) {
-  const level = (settings && settings.studyLevel) || 'journeyman';
+  // The member's study level, read the one shared way (lib/member-levels.js):
+  // a saved "children" (Children's stories were retired) is Apprentice;
+  // missing or unknown is Journeyman, as before.
+  const level = memberStudyLevel(settings);
   return TEACHING_LEVEL_INSTRUCTIONS[level] || TEACHING_LEVEL_INSTRUCTIONS.journeyman;
 }
 
@@ -633,7 +637,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=11"></script>
 <script src="/js/teacher-points.js?v=1"></script>
-<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>
+<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
 <script>window.TEACHER_BOOT = ${inlineJson(boot)};</script>
 <script src="/js/teacher.js?v=20"></script>`,
   }));
