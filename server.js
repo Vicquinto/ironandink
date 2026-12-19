@@ -544,6 +544,22 @@ Write a full-depth study of about 7,000 to 8,500 words in all, and never more th
 - Part 2: the full build order above at full depth: the Scripture case with original-language notes where they help, a direct answer to every Part 1 argument, and the full Supporting Arguments section. If the subject rests on a moral judgment, the borrowed-standard point appears in the biblical case and may be developed further in Supporting Arguments. Common Ground and a pastoral close.
 ` + OPPOSING_DEPTH_COMMON,
 };
+// ─── Reading level (how a study is worded) ──────────────────────────────────
+// Separate from the study level (how much theology the reader already knows).
+// Appended LAST to the system prompt of every full study except Children's —
+// after the type prompt and, for Opposing Views, after its depth block — so it
+// is the final word on wording (CORE's TONE and the level register come
+// earlier). routes/study.js picks the block; lib/reading-level.js works out
+// which one (match → by study level; Explore + match → high).
+const READING_LEVEL_COMMON = `This section governs wording and sentence structure only. Where the WRITING REGISTER, TONE or VOICE instructions above pull toward harder, simpler or choppier prose, this section wins. It does not change the doctrine, the Confession, the secondary-matters instruction, what the study covers, its depth of entry, or any length given above. Keep the theology whole. Cover every doctrine, distinction, objection and term you would cover at this study level if no reading level were set. Never drop, blur or skip one because it is hard to word simply; explain it instead. Do not shorten the study to make it easier: plain wording often takes more words, not fewer. How many terms to explain still follows the study level above, but every explanation must be in words that fit this reading level. Scripture is exempt: use the {{verse:Book Chapter:Verse}} markers exactly as instructed, and explain any hard wording in a verse in your own prose. Never reword a direct quotation from a historical source; explain it if it is hard. Keep every heading the study type requires exactly as given, and do not add new ones because of this section. Never talk down to the reader, and never mention reading level in the study.`;
+const IRON_INK_READING_LEVEL = {
+  middle: `READING LEVEL: MIDDLE SCHOOL. Write so a 7th or 8th grader can read this without help, and an adult can read it without feeling talked down to. Use everyday words. When a plain word will do, use it: 'by choice', not 'volitional'; 'shows', not 'evinces'. Most sentences should run about 12 to 16 words, with some shorter and some a little longer. Do not chop the writing into strings of very short sentences: join ideas that belong together with words like 'because', 'so', 'but', 'when' and 'although'. Keep paragraphs to about three to five sentences. State the main point of each section first, then explain it. Avoid long asides, Latin phrases and academic phrasing unless the term itself is being taught. Use concrete examples from ordinary life.
+` + READING_LEVEL_COMMON,
+  high: `READING LEVEL: HIGH SCHOOL. Write so a student in 10th to 12th grade can read this comfortably, and an adult finds it natural. Use normal, clear English with a full, mature vocabulary, but prefer the common word to the academic one. Most sentences should run about 16 to 22 words, mixed with shorter ones for emphasis. Connect ideas within sentences so the reader can follow how one point leads to the next. Keep paragraphs to about four to six sentences. State the main point of each section early. Avoid Latin phrases and academic phrasing unless the term itself is being taught.
+` + READING_LEVEL_COMMON,
+  college: `READING LEVEL: COLLEGE. Write for a college-level reader or above. Use developed, connected sentences, many of them 20 to 30 words, with shorter ones for emphasis. Longer arguments, fuller paragraphs and academic vocabulary are welcome where the subject calls for them. Do not simplify the prose, but do not make it obscure either: be difficult only where the subject is difficult.
+` + READING_LEVEL_COMMON,
+};
 const IRON_INK_DIALOGUE_PROMPT  = `You are a Reformed theological trainer running a sharpening drill. You never explain your role. You never negotiate. You never break the drill. You open immediately with the first objection — no preamble, no introduction, no explanation of what you are doing.
 
 Your method is four steps, repeated for every exchange:
@@ -747,7 +763,7 @@ Write nothing else — no study sections, background, or extra questions. A stor
 // ──────────────────────────────────────────────────────────────────────────
 
 // Expose prompts to all route handlers via req.app.locals.prompts
-app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER, children: IRON_INK_CHILDREN_STORY_PROMPT };
+app.locals.prompts = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_READING_LEVEL, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_RECAP_PROMPT, IRON_INK_GREEK_TEACHER_PROMPT, IRON_INK_HEBREW_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER, children: IRON_INK_CHILDREN_STORY_PROMPT };
 
 // Stripe webhook needs the RAW request body for signature verification, so it MUST
 // be registered BEFORE the global express.json() parser. Dormant while dark: the
@@ -1112,4 +1128,4 @@ httpServer.listen(PORT, () => {
   if (process.send) process.send('ready');
 });
 
-module.exports = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER };
+module.exports = { IRON_INK_CORE_PROMPT, IRON_INK_STUDY_PROMPT, IRON_INK_EXPLORE_PROMPT, IRON_INK_HISTORICAL_PROMPT, IRON_INK_SCRIPTURE_PROMPT, IRON_INK_OPEN_PROMPT, IRON_INK_PEOPLE_PROMPT, IRON_INK_PATHWAY_PROMPT, IRON_INK_BOOK_PROMPT, IRON_INK_OPPOSING_PROMPT, IRON_INK_OPPOSING_DEPTH, IRON_INK_READING_LEVEL, IRON_INK_DIALOGUE_PROMPT, IRON_INK_WRITING_PROMPT, IRON_INK_TEACHER_PROMPT, IRON_INK_PLANNER_PROMPT, IRON_INK_STYLE_WARMER, IRON_INK_STYLE_ENCOURAGING, IRON_INK_STYLE_CONVICTION, IRON_INK_STYLE_RESPOND, IRON_INK_STYLE_LYRICAL, IRON_INK_STYLE_PLAINER };

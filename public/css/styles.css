@@ -655,6 +655,46 @@ body {
 }
 .study-level-field .form-label { margin-bottom: 4px; text-align: center; }
 
+/* Study level + Reading level side by side, each with a one-line caption
+   under its select. The captions sit in the flow, so while one is showing
+   (.has-level-captions, set by study.js) the topic box and buttons drop by the
+   caption's height to stay on the selects' baseline. */
+.study-level-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.study-level-caption {
+  display: block;
+  margin-top: 3px;
+  height: 15px;
+  font-size: 0.75rem;
+  line-height: 15px;
+  font-style: italic;
+  color: var(--warm-brown);
+  text-align: center;
+  white-space: nowrap;
+}
+.study-search-bar.has-level-captions > .study-topic-input,
+.study-search-bar.has-level-captions > button { margin-bottom: 18px; }
+/* Two level controls make the row wider than some laptop screens: let it wrap
+   when (and only when) it runs out of room, instead of overflowing. */
+.study-search-bar { flex-wrap: wrap; row-gap: 10px; }
+.study-search-bar .study-topic-input { min-width: 200px; }
+/* Phone: the topic box takes its own line, then the two level controls share
+   the next line half and half, then the buttons. */
+@media (max-width: 640px) {
+  .study-search-bar { flex-wrap: wrap; }
+  .study-search-bar .study-topic-input { flex: 1 1 100%; }
+  .study-level-group { flex: 1 1 100%; }
+  .study-level-group .study-level-field { flex: 1 1 0; min-width: 0; }
+  .study-level-group .study-level-select { width: 100%; min-width: 0; }
+  .study-level-caption { white-space: normal; height: auto; }
+  .study-search-bar.has-level-captions > .study-topic-input,
+  .study-search-bar.has-level-captions > button { margin-bottom: 0; }
+}
+
 /* The selected type's hint line, directly under the topic row (study.js
    updateTypeHint). Pulled up into the row's bottom margin; wraps normally. */
 .study-type-hint {
@@ -2606,6 +2646,17 @@ body {
 .guide-type-badge-slot { display: inline-flex; align-items: center; }
 .guide-type-badge-slot:empty { display: none; }
 .guide-header-bar { flex-wrap: wrap; row-gap: 6px; }
+/* Reading level the study was worded at (study-badges.js studyReadingLevelLabel):
+   a small plain label beside the badges, deliberately not a pill. */
+.study-reading-level {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--warm-brown);
+  white-space: nowrap;
+}
+.guide-reading-level-slot { display: inline-flex; align-items: center; }
+.guide-reading-level-slot:empty { display: none; }
+.shared-study-reading-level { display: block; margin-top: 4px; }
 .teacher-type-badge,
 .shared-study-type-badge { margin-top: 6px; }
 

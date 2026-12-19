@@ -16,6 +16,7 @@ const { takeGeneratedMap, deriveMap } = require('../lib/study-map');
 const geo = require('../lib/geo');
 const original = require('../lib/original');
 const { TYPE_KEYS } = require('../lib/study-types');
+const { isReadingLevel } = require('../lib/reading-level');
 
 const router      = express.Router();
 const STUDIES_PATH = path.join(__dirname, '../data/studies.json');
@@ -103,6 +104,7 @@ router.get('/library', requireAuth, (req, res) => {
           <h3 class="guide-display-title" id="libGuideTitle"></h3>
           <span class="guide-translation-badge" id="libGuideBadge"></span>
           <span class="guide-type-badge-slot" id="libGuideTypeBadge"></span>
+          <span class="guide-reading-level-slot" id="libGuideReadingLevel"></span>
         </div>
         <div id="libArchivedNote" class="lib-archived-note" hidden>
           <span class="lib-archived-label">Archived</span>
@@ -183,7 +185,7 @@ router.get('/library', requireAuth, (req, res) => {
     activeSection: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -254,6 +256,10 @@ router.post('/api/library/save', requireAuth, (req, res) => {
       : ((userSettings && userSettings.studyLevel) || 'journeyman'),
     studyLength: ['Short', 'Standard', 'Deep'].includes(studyLength) ? studyLength : 'Short',
     studyType:   resolvedType,                // branches can never be 'explore' (coerced above)
+    // Reading level actually used (middle / high / college; lib/reading-level.js).
+    // Stored only when it is one of those: a Children's story, or any study
+    // made before reading levels, has no field and shows no label.
+    ...(isReadingLevel(req.body.readingLevel) && studyLevel !== 'children' ? { readingLevel: req.body.readingLevel } : {}),
     parentId,                                 // id of the study this branched from; null if not a branch
     rootId,                                   // id of the tree root for this branch; null if not a branch
     sourcePrompt,                             // exact Further-Studies prompt text this branched from; null if not a prompt-branch

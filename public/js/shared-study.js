@@ -9,6 +9,9 @@
   // The study's type, as the Library card shows it (shared study-badges.js).
   var typeSlot = document.getElementById('sharedStudyTypeBadge');
   if (typeSlot && window.studyTypeBadge) typeSlot.innerHTML = window.studyTypeBadge(BOOT.studyType);
+  // The reading level it was worded at, if it has one.
+  var readingSlot = document.getElementById('sharedStudyReadingLevel');
+  if (readingSlot && window.studyReadingLevelLabel) readingSlot.innerHTML = window.studyReadingLevelLabel(BOOT.readingLevel);
   var body = document.getElementById('sharedStudyBody');
   if (!body) return;
   if (window.renderMarkdown) body.innerHTML = window.renderMarkdown(String(BOOT.content || ''));

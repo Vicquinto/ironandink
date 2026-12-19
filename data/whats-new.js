@@ -18,6 +18,13 @@
 
 const WHATS_NEW = [
   {
+    date:  'December 19, 2026',
+    title: 'Choose Your Reading Level',
+    body:  `Beside the study level on the Study page there is now a reading level. The study level is how much you already know: it sets how deep a study goes. The reading level is how the study is worded: Middle school, High school or College. It changes the words and sentences, never the theology.
+
+"Match my study level" is the default: Apprentice reads at Middle school, Journeyman at High school and Scholar at College. Or mix them, for example a Journeyman study in plain Middle school wording. Your choice is remembered on your account, and each new study shows the reading level it was written at.`
+  },
+  {
     date:  'November 27, 2026',
     title: 'Share Your Study Notes',
     body:  `You can now share your Study Notes for one of your own studies with another member, such as your husband or wife or a study partner. On the Study Notes page, choose "Share with a member," pick who, and tick what they can read: key points, your saved points, your notes on the study, and, if you choose, the full teaching. "See what they'll see" shows you the page exactly as they will.

@@ -13,6 +13,7 @@ const STORY_GROUPS = require('../data/childrens-stories');
 const { OFFERED_TYPES, STUDY_LEVELS, DEFAULT_STUDY_TYPE, findType, offeredTypeKey, DEFAULT_WAIT_NOTE } = require('../lib/study-types');
 const { tagStudy, rememberGeneratedMap } = require('../lib/study-map');
 const { ideaOptions } = require('./study-ideas');
+const { normalizeReadingChoice, resolveReadingLevel } = require('../lib/reading-level');
 
 const router = express.Router();
 
@@ -254,11 +255,28 @@ router.get('/study', requireAuth, (req, res) => {
     <div class="study-search-bar">
       <input type="text" id="topicInput" class="form-input study-topic-input"
              placeholder="Study any topic..." autocomplete="off">
+      <!-- Study level (how much the reader already knows) and reading level (how
+           the study is worded; lib/reading-level.js), side by side. study.js hides
+           the study level for Explore, the reading level for Children's, and the
+           "Match my study level" option for Explore. -->
+      <div class="study-level-group" id="studyLevelGroup">
       <div class="study-level-field" id="studyLevelField">
         <label class="form-label" for="studyLevelSelect">Study Level</label>
-        <select id="studyLevelSelect" class="study-level-select" title="Writing register">
+        <select id="studyLevelSelect" class="study-level-select" aria-describedby="studyLevelCaption">
           ${buildLevelOptions()}
         </select>
+        <span class="study-level-caption" id="studyLevelCaption">How much you already know</span>
+      </div>
+      <div class="study-level-field" id="readingLevelField">
+        <label class="form-label" for="readingLevelSelect">Reading Level</label>
+        <select id="readingLevelSelect" class="study-level-select" aria-describedby="readingLevelCaption">
+          <option value="match">Match my study level</option>
+          <option value="middle">Middle school</option>
+          <option value="high">High school</option>
+          <option value="college">College</option>
+        </select>
+        <span class="study-level-caption" id="readingLevelCaption">How the study is worded</span>
+      </div>
       </div>
       <button id="generateBtn" class="btn-primary">Generate Study</button>
       <button id="appointedStudyBtn" class="btn-warm">Appointed Study</button>
@@ -330,6 +348,7 @@ router.get('/study', requireAuth, (req, res) => {
         <h3 class="guide-display-title" id="guideTitle"></h3>
         <span class="guide-translation-badge" id="guideBadge"></span>
         <span class="guide-type-badge-slot" id="guideTypeBadge"></span>
+        <span class="guide-reading-level-slot" id="guideReadingLevel"></span>
       </div>
       <div class="guide-font-toolbar">
         <button class="guide-font-btn guide-font-btn-sm" id="fontDecBtn">A&#8722;</button>
@@ -388,10 +407,11 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=5"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=36"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script>
+    scripts: `<script src="/js/study-badges.js?v=6"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=37"></script><script src="/js/study-planner.js?v=6"></script><script src="/js/study-ideas.js?v=3"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.USER_STUDY_LEVEL = ${inlineJson((req.session.user && req.session.user.settings && req.session.user.settings.studyLevel) || 'journeyman')};
+window.USER_READING_LEVEL = ${inlineJson(normalizeReadingChoice(req.session.user && req.session.user.settings && req.session.user.settings.readingLevel))};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
 window.NASB_ATTRIBUTION = ${inlineJson(NASB_ATTRIBUTION)};
 window.PLANNER_BOOT    = ${inlineJson({ userKey: req.session.userId })};
@@ -678,7 +698,7 @@ function isContentFilterError(err) {
 
 // ─── POST /api/study/generate ────────────────────────────────────────────────
 router.post('/api/study/generate', requireAuth, async (req, res) => {
-  const { topic, studyLevel, studyType, length } = req.body;
+  const { topic, studyLevel, studyType, length, readingLevel: readingChoiceIn } = req.body;
   if (!topic || !topic.trim()) {
     return res.status(400).json({ success: false, error: 'Topic is required.' });
   }
@@ -705,6 +725,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     IRON_INK_BOOK_PROMPT,
     IRON_INK_OPPOSING_PROMPT,
     IRON_INK_OPPOSING_DEPTH,
+    IRON_INK_READING_LEVEL,
     children: IRON_INK_CHILDREN_STORY_PROMPT,
   } = req.app.locals.prompts;
 
@@ -762,6 +783,18 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
     const depthBlock = IRON_INK_OPPOSING_DEPTH[resolvedStudyLevel] || IRON_INK_OPPOSING_DEPTH.journeyman;
     systemPrompt += '\n\n' + depthBlock;
   }
+  // Reading level (how the study is worded), LAST of all, every type except a
+  // Children's story. The member's choice comes with the request; a page that
+  // sends none (an old cached page) falls back to their saved choice. Anything
+  // missing or unknown is "match", which follows the resolved study level
+  // (Explore + match = high). lib/reading-level.js.
+  const readingChoice = normalizeReadingChoice(readingChoiceIn !== undefined
+    ? readingChoiceIn
+    : (userSettings && userSettings.readingLevel));
+  const resolvedReadingLevel = resolveReadingLevel({ choice: readingChoice, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType });
+  if (resolvedReadingLevel && IRON_INK_READING_LEVEL && IRON_INK_READING_LEVEL[resolvedReadingLevel]) {
+    systemPrompt += '\n\n' + IRON_INK_READING_LEVEL[resolvedReadingLevel];
+  }
 
   // ── Free-tier meter (dark unless BILLING_ENABLED=true) ──────────────────────
   // Read the FRESH member record (never the stale session snapshot) and block an
@@ -780,7 +813,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   }
 
   const reqStart = Date.now();
-  console.log(`[study-gen] START topic="${topic.trim()}" type="${resolvedStudyType}" level="${resolvedStudyLevel}" time=${new Date().toISOString()}`);
+  console.log(`[study-gen] START topic="${topic.trim()}" type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" time=${new Date().toISOString()}`);
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const scriptureReminder = 'Remember: do not write any Bible verse text yourself. Quote Scripture only by emitting {{verse:Book Chapter:Verse}} markers; the system inserts the verified verse text.';
@@ -793,12 +826,23 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   // Two full parts run longer than any other type, so Opposing Views gets a
   // higher ceiling at Journeyman and Scholar (thinking counts toward it). The
   // prompt's depth block sets the length; these are backstops well above each
-  // target, since a study cut off at the limit can lose part of Part 2. Every
-  // other type stays at 16000.
+  // target, since a study cut off at the limit can lose part of Part 2.
+  // Every other type scales with depth too: thinking counts toward the limit,
+  // and a Scholar study (more so with a reading level, which can take more
+  // words to say the same thing) ran past 16000. Explore has no level and gets
+  // the Journeyman ceiling. A Children's story stays at 16000. The level here
+  // is the resolved one, so a study sent with no level uses its default's limit.
   const OPPOSING_MAX_TOKENS = { foundations: 16000, journeyman: 24000, scholar: 28000 };
-  const maxTokens = resolvedStudyType === 'opposing'
-    ? (OPPOSING_MAX_TOKENS[resolvedStudyLevel] || 24000)
-    : 16000;
+  const STUDY_MAX_TOKENS    = { foundations: 16000, journeyman: 20000, scholar: 28000 };
+  const EXPLORE_MAX_TOKENS  = 20000;
+  const CHILDREN_MAX_TOKENS = 16000;
+  const maxTokens = resolvedStudyLevel === 'children'
+    ? CHILDREN_MAX_TOKENS
+    : resolvedStudyType === 'opposing'
+      ? (OPPOSING_MAX_TOKENS[resolvedStudyLevel] || 24000)
+      : resolvedStudyType === 'explore'
+        ? EXPLORE_MAX_TOKENS
+        : (STUDY_MAX_TOKENS[resolvedStudyLevel] || STUDY_MAX_TOKENS.journeyman);
 
   // The content filter blocks the specific generated OUTPUT, which differs on
   // every call — so a fresh regeneration usually passes. Retry up to 3 times
@@ -841,7 +885,8 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
       // Hit the ceiling: the study is cut off. The member still gets what was
       // written (unchanged behavior); this warning is for us.
       if (message.stop_reason === 'max_tokens') {
-        console.warn(`[study-gen] WARNING: study cut off at max_tokens (${maxTokens}) — type="${resolvedStudyType}" level="${resolvedStudyLevel}" topic="${topic.trim()}" output_tokens=${message.usage && message.usage.output_tokens}`);
+        // No topic and no member data here: type, levels and token counts only.
+        console.warn(`[study-gen] WARNING: study cut off at max_tokens — type="${resolvedStudyType}" level="${resolvedStudyLevel}" reading="${resolvedReadingLevel || 'none'}" output_tokens=${message.usage && message.usage.output_tokens} max_tokens=${maxTokens}`);
       }
       // The response can open with (empty) thinking blocks — read text blocks only.
       const studyText = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
@@ -895,7 +940,7 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
         console.error('[study-gen] meter increment failed:', meterErr.message);
       }
 
-      return res.json({ success: true, content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
+      return res.json({ success: true, content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(resolvedReadingLevel ? { readingLevel: resolvedReadingLevel } : {}), ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
     } catch (err) {
       if (err.isRefusal || isContentFilterError(err)) {
         console.log(`[study-gen] API call ${attempt} finished in ${Date.now() - attemptStart}ms — filtered`);

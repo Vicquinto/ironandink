@@ -153,13 +153,13 @@ router.get('/community', requireAuth, (req, res) => {
         window.IS_ADMIN = ${isAdmin};
         window.CURRENT_USER_ID = ${inlineJson(req.session.userId)};
       </script>
-      <script src="/js/study-badges.js?v=5"></script>
+      <script src="/js/study-badges.js?v=6"></script>
       <script src="/js/article-html.js?v=2"></script>
       <script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script>
-      <script src="/js/community.js?v=25"></script>
+      <script src="/js/community.js?v=26"></script>
       <script src="/js/render-markdown.js?v=2"></script>
       <script src="/js/enhance-further-studies.js?v=2"></script>
-      <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=92"></script>`,
+      <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=93"></script>`,
   }));
 });
 
@@ -199,6 +199,7 @@ router.get('/api/community/studies', requireAuth, (req, res) => {
       content:     s.content,
       translation: s.translation || 'ASV',
       studyLevel:  s.studyLevel || null,
+      readingLevel: s.readingLevel || null,
       studyType:   s.studyType || 'doctrinal',
       tags:        s.tags || [],
       parentId:    s.parentId || null,       // lineage: presence marks this study as a Branch (display only)

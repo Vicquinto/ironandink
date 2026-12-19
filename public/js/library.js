@@ -547,6 +547,7 @@
   var libGuideTitle = document.getElementById('libGuideTitle');
   var libGuideBadge = document.getElementById('libGuideBadge');
   var libGuideTypeBadge = document.getElementById('libGuideTypeBadge');
+  var libGuideReadingLevel = document.getElementById('libGuideReadingLevel');
   var libGuideBody  = document.getElementById('libGuideBody');
   var studyCardsGrid = document.getElementById('studyCardsGrid');
   var libFilterBar   = document.querySelector('#tab-studies .library-filter-bar');
@@ -667,6 +668,8 @@
     libGuideBadge.textContent = study.translation || 'ASV';
     // Same type badge as this study's Library card (shared study-badges.js).
     if (libGuideTypeBadge) libGuideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(study.studyType) : '';
+    // The reading level it was worded at; nothing for a study without one.
+    if (libGuideReadingLevel) libGuideReadingLevel.innerHTML = window.studyReadingLevelLabel ? window.studyReadingLevelLabel(study.readingLevel) : '';
     libGuideBody.innerHTML    = renderMarkdown(study.content);
     // Upgrade Further-Studies lines into clickable branch buttons (shared enhancer).
     // Gate any prompt that already has a child branched from it: build the explored

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { requireAuth, renderLayout } = require('./layout');
 const { BILLING_ENABLED, getEntitlements } = require('../lib/entitlements');
+const { READING_CHOICES } = require('../lib/reading-level');
 
 const router = express.Router();
 const USERS_PATH = path.join(__dirname, '../data/users.json');
@@ -260,6 +261,24 @@ router.post('/api/settings/study-level', requireAuth, (req, res) => {
   const idx   = users.findIndex(u => u.id === req.session.userId);
   if (idx === -1) return res.json({ success: false, error: 'User not found.' });
   users[idx].settings = Object.assign({}, users[idx].settings, { studyLevel });
+  writeUsers(users);
+  req.session.user.settings = users[idx].settings;
+  res.json({ success: true });
+});
+
+// POST /api/settings/reading-level — the Study page's Reading level control
+// (how a study is worded; lib/reading-level.js). Same single-field save as the
+// study level above. Only a known choice is stored; anything else is refused,
+// and a member with nothing saved is treated as "match" wherever it is read.
+router.post('/api/settings/reading-level', requireAuth, (req, res) => {
+  const { readingLevel } = req.body;
+  if (!READING_CHOICES.includes(readingLevel)) {
+    return res.status(400).json({ success: false, error: 'Invalid reading level.' });
+  }
+  const users = readUsers();
+  const idx   = users.findIndex(u => u.id === req.session.userId);
+  if (idx === -1) return res.json({ success: false, error: 'User not found.' });
+  users[idx].settings = Object.assign({}, users[idx].settings, { readingLevel });
   writeUsers(users);
   req.session.user.settings = users[idx].settings;
   res.json({ success: true });

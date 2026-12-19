@@ -59,7 +59,7 @@ router.get('/help', requireAuth, (req, res) => {
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Study</span>
-            <span class="welcome-feature-desc">Generate a structured, confessionally Reformed study on any theological topic, passage, or question, or on a person or event from church history, at your chosen reading level.</span>
+            <span class="welcome-feature-desc">Generate a structured, confessionally Reformed study on any theological topic, passage, or question, or on a person or event from church history, at your chosen study level and reading level.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Dialogue</span>
@@ -98,6 +98,22 @@ router.get('/help', requireAuth, (req, res) => {
             <span class="welcome-feature-desc">Study together in real time. Host or join a room, and discuss as you go.</span>
           </li>
         </ul>
+
+        <hr class="copy-rule">
+
+        <div class="copy-section-heading">Study Level and Reading Level</div>
+        <p class="copy-body">On the Study page you choose two things, side by side.</p>
+        <ul class="welcome-feature-list" style="margin-top:16px;">
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Study level</span>
+            <span class="welcome-feature-desc">How much you already know. Apprentice, Journeyman or Scholar sets how deep the study goes and how many terms it explains.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Reading level</span>
+            <span class="welcome-feature-desc">How the study is worded: Middle school, High school or College. It changes the words and sentences, never the theology. &ldquo;Match my study level&rdquo; pairs Apprentice with Middle school, Journeyman with High school and Scholar with College. You can mix them, for example a Journeyman study in Middle school wording.</span>
+          </li>
+        </ul>
+        <p class="copy-body">Your last reading level is remembered on your account. Explore studies have no study level, so &ldquo;Match&rdquo; means High school there. Children&#39;s stories have their own wording. An open study shows the reading level it was written at.</p>
 
         <hr class="copy-rule">
 

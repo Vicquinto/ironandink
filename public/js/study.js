@@ -52,6 +52,67 @@
   const studyLevelSelect  = document.getElementById('studyLevelSelect');
   const studyTypePicker   = document.getElementById('studyTypePicker');
   const studyLevelField   = document.getElementById('studyLevelField');
+  const readingLevelSelect = document.getElementById('readingLevelSelect');
+  const readingLevelField  = document.getElementById('readingLevelField');
+  const studySearchBar     = document.querySelector('.study-search-bar');
+  const guideReadingLevel  = document.getElementById('guideReadingLevel');
+
+  // ── Reading level (how the study is worded) ─────────────────────────────────
+  // Separate from the study level (how much the reader already knows). The
+  // member's saved choice (match / middle / high / college) seeds the select;
+  // a change they make is saved to their account. Explore has no study level, so
+  // its "Match my study level" option is taken out of the list and a saved
+  // "match" shows (and is sent) as High school — the saved choice itself is
+  // untouched, and comes back when they leave Explore. Children's hides the
+  // control; the server ignores the value there. Server: lib/reading-level.js.
+  var READING_CHOICES = ['match', 'middle', 'high', 'college'];
+  var readingChoice   = 'match';   // the member's own choice (what is saved)
+  // The option element itself is removed for Explore and put back after, since
+  // iOS Safari ignores the hidden attribute on <option>.
+  var readingMatchOpt = readingLevelSelect ? readingLevelSelect.querySelector('option[value="match"]') : null;
+
+  function updateReadingLevelUI() {
+    if (!readingLevelSelect) return;
+    var isExplore  = selectedType === 'explore';
+    // Children's wins over every type on the server (even Explore, whose own
+    // level field is hidden), so the reading level is hidden whenever it's set.
+    var isChildren = !!(studyLevelSelect && studyLevelSelect.value === 'children');
+    if (readingMatchOpt) {
+      var attached = readingMatchOpt.parentNode === readingLevelSelect;
+      if (isExplore && attached) readingLevelSelect.removeChild(readingMatchOpt);
+      if (!isExplore && !attached) readingLevelSelect.insertBefore(readingMatchOpt, readingLevelSelect.firstChild);
+    }
+    readingLevelSelect.value = (isExplore && readingChoice === 'match') ? 'high' : readingChoice;
+    if (readingLevelField) readingLevelField.style.display = isChildren ? 'none' : '';
+    // The topic box and buttons drop to the captions' baseline only while a
+    // level field (with its caption) is showing beside them.
+    if (studySearchBar) {
+      var levelShown   = studyLevelField && studyLevelField.style.display !== 'none';
+      var readingShown = readingLevelField && readingLevelField.style.display !== 'none';
+      studySearchBar.classList.toggle('has-level-captions', !!(levelShown || readingShown));
+    }
+  }
+
+  if (readingLevelSelect) {
+    var seedReadingLevel = function () {
+      readingChoice = READING_CHOICES.indexOf(window.USER_READING_LEVEL) !== -1 ? window.USER_READING_LEVEL : 'match';
+      updateReadingLevelUI();
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', seedReadingLevel);
+    } else {
+      seedReadingLevel();
+    }
+    readingLevelSelect.addEventListener('change', function () {
+      if (READING_CHOICES.indexOf(readingLevelSelect.value) === -1) return;
+      readingChoice = readingLevelSelect.value;
+      fetch('/api/settings/reading-level', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ readingLevel: readingChoice }),
+      }).catch(function () {});
+    });
+  }
 
   // ── Level selector — seed from server-saved preference, persist on change ─
   if (studyLevelSelect) {
@@ -160,6 +221,9 @@
     // Swap the story shelf for the adult browser (only while the browser screen is
     // up, so it doesn't pop open over a study in progress).
     if (onBrowserScreen()) applyBrowserVisibility();
+    // The reading level follows the study level (hidden for Children's) and the
+    // type (no "Match" option for Explore).
+    updateReadingLevelUI();
   }
 
   // ── Study-type picker — Doctrinal (default) / Explore / Historical / Scripture ──
@@ -941,7 +1005,7 @@
       var res  = await fetch('/api/study/generate', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ topic, length: selectedLength, studyType: selectedType, studyLevel: studyLevelSelect ? studyLevelSelect.value : '' }),
+        body:    JSON.stringify({ topic, length: selectedLength, studyType: selectedType, studyLevel: studyLevelSelect ? studyLevelSelect.value : '', readingLevel: readingLevelSelect ? readingLevelSelect.value : undefined }),
         signal:  abortController.signal,
       });
       var data = await res.json();
@@ -991,6 +1055,8 @@
       guideBadge.textContent   = data.translation || 'ASV';
       // The study's type, as the Library card shows it (shared study-badges.js).
       if (guideTypeBadge) guideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(currentGuide.studyType) : '';
+      // The reading level the server actually used (none for a Children's story).
+      if (guideReadingLevel) guideReadingLevel.innerHTML = window.studyReadingLevelLabel ? window.studyReadingLevelLabel(currentGuide.readingLevel) : '';
       guideBody.innerHTML      = renderMarkdown(data.content);
       window.enhanceFurtherStudies(guideBody);
       // Opposing Views: Part 1 note, Part 2 Hide/Show, and the Writing link
@@ -1101,6 +1167,7 @@
       rating:      selectedRating,
       studyLength: currentGuide.studyLength,
       studyLevel:  currentGuide.studyLevel,
+      readingLevel: currentGuide.readingLevel || null,
       studyType:   currentGuide.studyType,
       parentId:    currentGuide.parentId || null,
       rootId:      currentGuide.rootId || null,
@@ -1178,6 +1245,7 @@
         rating:      0,
         studyLength: currentGuide.studyLength,
         studyLevel:  currentGuide.studyLevel,
+        readingLevel: currentGuide.readingLevel || null,
         studyType:   currentGuide.studyType,
         parentId:    currentGuide.parentId || null,
         rootId:      currentGuide.rootId || null,

@@ -492,7 +492,8 @@
       communityReadBadges.innerHTML =
         '<span class="study-card-translation">' + esc(s.translation || 'ASV') + '</span>' +
         ' ' + studyTypeBadge(s.studyType) +
-        (s.studyLevel ? ' ' + studyLevelBadge(s.studyLevel) : '');
+        (s.studyLevel ? ' ' + studyLevelBadge(s.studyLevel) : '') +
+        (s.readingLevel && window.studyReadingLevelLabel ? ' ' + window.studyReadingLevelLabel(s.readingLevel) : '');
     }
     setReaderArticleSections(false);   // studies have no Amen / comments
     readerReturnTo = 'studies';
