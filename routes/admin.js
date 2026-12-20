@@ -256,7 +256,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin.js?v=29"></script>
+<script src="/js/admin.js?v=30"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');
@@ -614,12 +614,16 @@ router.delete('/api/admin/invites/:id', requireAuth, requireAdmin, (req, res) =>
 // That a room exists, its host, date, member count, visibility and status:
 // never its chat, study or who is in it (private rooms are for their members).
 router.get('/api/admin/rooms', requireAuth, requireAdmin, (req, res) => {
-  const rooms = readJSON(ROOMS_PATH);
+  const rooms = require('./rooms').readRooms();   // gives older rooms their id
   const users = readJSON(USERS_PATH);
+  const roomAccess = require('../lib/room-access');
   const result = rooms.map(r => {
     const host = users.find(u => u.id === r.host);
     return {
-      code:        r.code,
+      // Actions use the id. The number is shown for open rooms, and for a
+      // private room only to an admin who is in it.
+      id:          r.id,
+      code:        (!roomAccess.isPrivate(r) || roomAccess.inRoom(r, req.session.userId)) ? r.code : null,
       name:        r.name,
       hostName:    r.hostName || (host ? host.fullName : 'Unknown'),
       memberCount: Array.isArray(r.members) ? r.members.length : 0,
@@ -986,13 +990,19 @@ function fmtStamp(iso) {
 }
 
 // A readable one-line rendering of an event's meta for the Activity Log sheet.
-function metaText(ev) {
+function metaText(ev, rooms) {
   const m = (ev && ev.meta) || {};
   if (ev.type === 'study_generated') {
     return [m.topic, m.studyType ? '(' + m.studyType + ')' : ''].filter(Boolean).join(' ');
   }
   if (ev.type === 'room_joined') {
-    return m.code ? 'Room ' + m.code : '';
+    // By room name: a private room's number is never shown in Admin. Older
+    // entries saved the number; it is only shown if it belongs to no current
+    // private room.
+    rooms = rooms || [];
+    const room = rooms.find(r => r && ((m.roomId && r.id === m.roomId) || (m.code && r.code === m.code)));
+    if (room) return 'Room: ' + (room.name || '');
+    return m.code ? 'Room ' + m.code : (m.roomId ? 'A room since deleted' : '');
   }
   return '';
 }
@@ -1080,6 +1090,7 @@ router.get('/api/admin/usage-report', requireAuth, requireAdmin, async (req, res
     });
 
     // Sheet 3 — Activity Log
+    const reportRooms = require('./rooms').readRooms();
     const s3 = wb.addWorksheet('Activity Log');
     s3.columns = [
       { header: 'Timestamp',  key: 'ts',    width: 24, style: { font: ARIAL } },
@@ -1091,7 +1102,7 @@ router.get('/api/admin/usage-report', requireAuth, requireAdmin, async (req, res
     logRows.forEach(function (ev) {
       s3.addRow({
         ts: fmtStamp(ev.at), name: ev.fullName || 'Unknown',
-        type: TYPE_LABEL[ev.type] || ev.type, meta: metaText(ev),
+        type: TYPE_LABEL[ev.type] || ev.type, meta: metaText(ev, reportRooms),
       });
     });
 

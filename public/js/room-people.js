@@ -26,10 +26,15 @@
   var input = el('input', { id: 'roomPeopleEmail', class: 'form-input', type: 'email', autocomplete: 'off', style: 'flex:1;' });
   var inviteBtn = el('button', { type: 'button', class: 'invite-confirm-delete-btn' }, 'Invite');
   row.appendChild(input); row.appendChild(inviteBtn);
+  // New number: the old one stops working at once; everyone in the room stays.
+  var numRow = el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 12px;padding-top:10px;border-top:1px solid #d4b896;' });
+  numRow.appendChild(el('span', { style: 'font-size:0.88rem;color:#3a2010;' }, 'Room number: replace it if it was shared too widely.'));
+  var newNumBtn = el('button', { type: 'button', class: 'btn-warm', style: 'font-size:0.82rem;padding:4px 12px;white-space:nowrap;' }, 'New number');
+  numRow.appendChild(newNumBtn);
   var actions = el('div', { class: 'invite-confirm-actions' });
   var closeBtn = el('button', { type: 'button', class: 'btn-warm invite-confirm-cancel-btn' }, 'Close');
   actions.appendChild(closeBtn);
-  [msg, lists, label, row, actions].forEach(function (n) { card.appendChild(n); });
+  [msg, lists, label, row, numRow, actions].forEach(function (n) { card.appendChild(n); });
   overlay.appendChild(card);
   document.body.appendChild(overlay);
 
@@ -86,6 +91,20 @@
       }).catch(function (e) { inviteBtn.disabled = false; say(e.message, true); });
   });
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') inviteBtn.click(); });
+
+  newNumBtn.addEventListener('click', function () {
+    if (!window.confirm('Replace the room number? The old number will stop working at once. Everyone already in the room stays.')) return;
+    newNumBtn.disabled = true;
+    call(base + '/new-number', { method: 'POST' }).then(function (d) {
+      newNumBtn.disabled = false;
+      if (!d.success) return say(d.error || 'Not changed.', true);
+      var text = document.getElementById('roomNumberText');
+      var copy = document.getElementById('roomNumberCopy');
+      if (text) text.textContent = d.display;
+      if (copy) copy.setAttribute('data-number', d.number);
+      say('New room number: ' + d.display + '. The old one no longer works.');
+    }).catch(function (e) { newNumBtn.disabled = false; say(e.message, true); });
+  });
 
   function close() { overlay.style.display = 'none'; }
   closeBtn.addEventListener('click', close);

@@ -7,6 +7,7 @@ const { escapeHtml, inlineJson } = require('../lib/html');
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
 const access = require('../lib/room-access');
+const roomNumber = require('../lib/room-number');
 
 const router     = express.Router();
 const ROOMS_PATH = path.join(__dirname, '../data/rooms.json');
@@ -15,10 +16,32 @@ const USERS_PATH = path.join(__dirname, '../data/users.json');
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function readRooms() {
+  let rooms;
   try {
     if (!fs.existsSync(ROOMS_PATH)) return [];
-    return JSON.parse(fs.readFileSync(ROOMS_PATH, 'utf8'));
+    rooms = JSON.parse(fs.readFileSync(ROOMS_PATH, 'utf8'));
   } catch { return []; }
+  // Every room needs its own id, separate from its number (lib/room-number.js).
+  // Rooms saved without one get one, once.
+  if (Array.isArray(rooms) && rooms.some(r => r && !r.id)) {
+    rooms.forEach(r => { if (r && !r.id) r.id = randomUUID(); });
+    try { writeRooms(rooms); } catch { /* given again next read */ }
+  }
+  return Array.isArray(rooms) ? rooms : [];
+}
+
+// A room by its id (addresses, API routes, live channels) or, for pages
+// opened before rooms had ids, by its number, but only for someone already in
+// that room. Anyone else gets "not found" whether or not the number exists, so
+// these routes can't be used to test numbers around the wrong-guess limit
+// (that is what POST /api/rooms/enter and /room/:ref are for). -1 if none.
+function roomIndex(rooms, ref, userId) {
+  const raw = String(ref == null ? '' : ref);
+  const idx = rooms.findIndex(r => r && r.id === raw);
+  if (idx !== -1) return idx;
+  const num = roomNumber.normalize(raw);
+  const byNum = num ? rooms.findIndex(r => r && r.code === num) : -1;
+  return byNum !== -1 && access.inRoom(rooms[byNum], userId) ? byNum : -1;
 }
 
 function writeRooms(data) {
@@ -33,13 +56,6 @@ function readUsers() {
 
 function writeUsers(data) {
   fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2));
-}
-
-function generateCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
-  return code;
 }
 
 function escHtml(s) {
@@ -129,52 +145,129 @@ router.get('/rooms', requireAuth, (req, res) => {
     activeSection: 'rooms',
     title:         'Live Study Rooms',
     content,
-    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=8"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
+    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=9"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
   }));
 });
 
-// ─── GET /room/:code ──────────────────────────────────────────────────────────
+// ─── Entering a room by its number ───────────────────────────────────────────
+// A signed-in member who gives a room's correct number enters it and is added
+// to its members, so they don't need the number again. That works for open and
+// private rooms, typed on the Rooms page or carried in a link. Not for someone
+// the host removed: they need a new email invitation. Wrong numbers count
+// towards the limit in lib/room-number.js. Returns { room } or { status, error }.
+function enterByNumber(rooms, userId, userName, input, roomId) {
+  if (roomNumber.lockedFor(userId)) return { status: 429, error: roomNumber.TOO_MANY_MSG };
+  const num = roomNumber.normalize(input);
+  let idx = num ? rooms.findIndex(r => r && r.code === num) : -1;
+  if (idx !== -1 && roomId && rooms[idx].id !== roomId) idx = -1;
+  if (idx === -1) {
+    roomNumber.recordWrong(userId);
+    return { status: 404, error: roomNumber.WRONG_NUMBER_MSG };
+  }
+  const room = rooms[idx];
+  if (access.isRemoved(room, userId)) return { status: 403, error: access.PRIVATE_MSG };
+  addMember(rooms, room, userId, userName);
+  return { room };
+}
 
-router.get('/room/:code', requireAuth, (req, res) => {
-  const rooms = readRooms();
-  const room  = rooms.find(r => r.code === req.params.code.toUpperCase());
+// Add a member to a room (first time only, logged once).
+function addMember(rooms, room, userId, userName) {
+  if (!Array.isArray(room.members)) room.members = [];
+  if (room.members.includes(userId)) return;
+  room.members.push(userId);
+  writeRooms(rooms);
+  logEvent(userId, userName, 'room_joined', { roomId: room.id });
+}
 
-  if (!room) return res.redirect('/rooms');
-
-  const userId    = req.session.userId;
-  const users     = readUsers();
-  const user      = users.find(u => u.id === userId);
-  const userName  = user ? user.fullName : 'Unknown';
-  const hostUser  = users.find(u => u.id === room.host);
-  const hostEmail = hostUser ? hostUser.email : '';
-
-  // Private rooms: only the host, people already in it, and invited members.
-  // Nothing about the room (name, topic, study, chat, people) is shown.
-  if (!access.canEnter(room, userId)) {
-    return res.status(403).send(renderLayout({
-      req,
-      activeSection: 'rooms',
-      title:         'Private room',
-      content: `
+// A plain page with one message (wrong number, private room, too many tries).
+function roomMessagePage(req, res, status, message, extraHtml, scripts) {
+  return res.status(status).send(renderLayout({
+    req,
+    activeSection: 'rooms',
+    title:         'Live Study Rooms',
+    content: `
     <div class="page-header">
       <h2 class="page-title">Live Study Rooms</h2>
     </div>
-    <p style="font-size:1.05rem;color:#5C1A28;margin:1rem 0 1.25rem;">${escHtml(access.PRIVATE_MSG)}</p>
+    <p id="roomGateMsg" style="font-size:1.05rem;color:#5C1A28;margin:1rem 0 1.25rem;">${escHtml(message)}</p>
+    ${extraHtml || ''}
     <a class="btn-warm" href="/rooms">Back to Live Rooms</a>`,
-    }));
+    scripts: scripts || '',
+  }));
+}
+
+// POST /api/rooms/enter { number, roomId? } → { success, url } or { error }.
+// With roomId (a locked room in the list), the number must be that room's.
+router.post('/api/rooms/enter', requireAuth, (req, res) => {
+  const rooms = readRooms();
+  const userId = req.session.userId;
+  const user = readUsers().find(u => u.id === userId);
+  const roomId = req.body && typeof req.body.roomId === 'string' ? req.body.roomId : '';
+  const r = enterByNumber(rooms, userId, user ? user.fullName : 'Unknown', req.body && req.body.number, roomId);
+  if (r.error) return res.status(r.status).json({ success: false, error: r.error });
+  res.json({ success: true, url: '/room/' + r.room.id });
+});
+
+// ─── GET /room/:ref ─────────────────────────────────────────────────────────
+// :ref is the room's id (links from the Rooms list, notices, pages) or its
+// number (links a host sends, "Join with code"). A number counts as entering
+// it; the member is then sent on to the room's id address.
+
+router.get('/room/:code', requireAuth, (req, res) => {
+  const rooms  = readRooms();
+  const ref    = String(req.params.code || '');
+  const userId = req.session.userId;
+  const users  = readUsers();
+  const user   = users.find(u => u.id === userId);
+  const userName = user ? user.fullName : 'Unknown';
+
+  const byId = rooms.find(r => r && r.id === ref);
+  if (!byId) {
+    const r = enterByNumber(rooms, userId, userName, ref);
+    if (r.error) return roomMessagePage(req, res, r.status, r.error);
+    return res.redirect('/room/' + r.room.id);
+  }
+  const room = byId;
+  const hostUser  = users.find(u => u.id === room.host);
+  const hostEmail = hostUser ? hostUser.email : '';
+
+  // A private room this member isn't in or invited to: ask for the number.
+  // Nothing about the room (name, topic, study, chat, people) is shown.
+  if (!access.canEnter(room, userId)) {
+    const form = `
+    <div style="display:flex;gap:0.5rem;max-width:420px;margin-bottom:0.75rem;">
+      <input type="text" id="roomGateNumber" class="form-input" autocomplete="off" spellcheck="false" maxlength="20" aria-label="Room number" placeholder="Room number" style="flex:1;">
+      <button type="button" id="roomGateBtn" class="btn-primary">Enter</button>
+    </div>
+    <p id="roomGateErr" role="alert" style="display:none;color:#8a2525;margin:0 0 1rem;"></p>`;
+    const script = `<script>
+    (function () {
+      var input = document.getElementById('roomGateNumber'), btn = document.getElementById('roomGateBtn'), err = document.getElementById('roomGateErr');
+      function go() {
+        var n = input.value.trim(); if (!n) { input.focus(); return; }
+        btn.disabled = true;
+        fetch('/api/rooms/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number: n, roomId: ${inlineJson(room.id)} }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d.success) { window.location.href = d.url; return; } err.textContent = d.error || 'Not entered.'; err.style.display = 'block'; btn.disabled = false; })
+          .catch(function (e) { err.textContent = e.message; err.style.display = 'block'; btn.disabled = false; });
+      }
+      btn.addEventListener('click', go);
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+      input.focus();
+    })();
+  </script>`;
+    return roomMessagePage(req, res, 403, access.LOCKED_MSG, form, script);
   }
 
-  if (!Array.isArray(room.members)) room.members = [];
-  if (!room.members.includes(userId)) {
-    room.members.push(userId);
-    const idx = rooms.findIndex(r => r.code === room.code);
-    rooms[idx] = room;
-    writeRooms(rooms);
-    // First-time join only (guarded by the includes check above), so a member
-    // re-opening a room they're already in does not re-log. Authed HTTP layer —
-    // userId comes from the session, not the display-name-only socket path.
-    logEvent(userId, userName, 'room_joined', { code: room.code });
-  }
+  addMember(rooms, room, userId, userName);
+
+  // The number: everyone in an open room sees it (as before); in a private
+  // room only the host does (People panel can replace it).
+  const showNumber = !access.isPrivate(room) || room.host === userId;
+  const numberHtml = showNumber
+    ? `<span style="font-weight:600;color:#5C1A28;font-size:0.9rem;">Room number: <span id="roomNumberText">${escHtml(roomNumber.format(room.code))}</span></span>
+          <button type="button" id="roomNumberCopy" data-number="${escHtml(room.code)}" onclick="(function(btn){navigator.clipboard.writeText(btn.getAttribute('data-number')).then(function(){var orig=btn.textContent;btn.textContent='Copied!';setTimeout(function(){btn.textContent=orig;},1500);});})(this)" style="background:transparent;border:1px solid #5C1A28;color:#5C1A28;border-radius:4px;padding:2px 8px;font-size:0.8rem;cursor:pointer;">Copy</button>`
+    : '';
 
   const isPaused   = (room.status || 'active') === 'paused';
   const isRoomHost = room.host === userId;
@@ -218,9 +311,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
           <span>Host: ${escHtml(room.hostName)}</span>
           <span style="background:#A0845C;color:#fff;border-radius:4px;padding:2px 10px;font-size:0.8rem;margin-left:0.5rem;">${levelLabel}</span>
         </div>
-        <div style="margin-top:0.5rem;">
-          <span style="font-weight:600;color:#5C1A28;font-size:0.9rem;">Room Code: ${room.code}</span>
-        </div>
+        <div style="margin-top:0.5rem;">${numberHtml}</div>
         <div style="font-style:italic;color:#5C1A28;font-size:0.95rem;margin-top:0.25rem;">${topicText}</div>
       </div>
 
@@ -240,7 +331,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
     </div>`,
       scripts: `
   <script>
-    window.ROOM_CODE    = ${inlineJson(room.code)};
+    window.ROOM_CODE    = ${inlineJson(room.id)};
     window.CURRENT_USER = ${inlineJson({ id: userId, name: userName, email: user ? user.email : '' })};
     window.ROOM_CHAT    = ${inlineJson(room.chat || [])};
   </script>
@@ -327,8 +418,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
           <span id="roomMembersLabel"></span>
         </div>
         <div style="margin-top:0.5rem;display:flex;align-items:center;gap:0.5rem;">
-          <span style="font-weight:600;color:#5C1A28;font-size:0.9rem;">Room Code: ${room.code}</span>
-          <button onclick="(function(btn){navigator.clipboard.writeText('${room.code}').then(function(){var orig=btn.textContent;btn.textContent='Copied!';setTimeout(function(){btn.textContent=orig;},1500);});})(this)" style="background:transparent;border:1px solid #5C1A28;color:#5C1A28;border-radius:4px;padding:2px 8px;font-size:0.8rem;cursor:pointer;">Copy</button>
+          ${numberHtml}
         </div>
         <div id="roomCurrentTopic" style="font-style:italic;color:#5C1A28;font-size:0.95rem;margin-top:0.25rem;">${room.study && room.study.topic ? 'Currently studying: ' + room.study.topic.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''}</div>
         <div id="roomMembersList" style="margin-top:0.5rem;">
@@ -393,7 +483,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
     content,
     scripts: `
   <script>
-    window.ROOM_CODE    = ${inlineJson(room.code)};
+    window.ROOM_CODE    = ${inlineJson(room.id)};
     window.CURRENT_USER = ${inlineJson({ id: userId, name: userName, email: user ? user.email : '' })};
     window.ROOM_HOST    = ${inlineJson(hostEmail)};
     window.ROOM_STUDY       = ${room.study ? inlineJson(room.study) : 'null'};
@@ -403,7 +493,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
   <script src="/js/study-badges.js?v=8"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
-  <script src="/js/room.js?v=27"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=1"></script>' : ''}
+  <script src="/js/room.js?v=27"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=2"></script>' : ''}
   <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
   }));
 });
@@ -411,9 +501,9 @@ router.get('/room/:code', requireAuth, (req, res) => {
 // ─── POST /api/rooms/:code/save-study ────────────────────────────────────────
 
 router.post('/api/rooms/:code/save-study', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
   // Showing a study to the room is a host control: the host, or an admin who
@@ -452,9 +542,9 @@ function makeChatId() {
 // server.js. Keeping the read/push/cap/write here means the 100-entry cap and
 // the on-disk shape can never drift between the two writers. Returns false if
 // the room does not exist.
-function appendChatEntry(code, entry) {
+function appendChatEntry(ref, entry) {
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = rooms.findIndex(r => r && r.id === ref);
   if (idx === -1) return false;
 
   if (!Array.isArray(rooms[idx].chat)) rooms[idx].chat = [];
@@ -471,15 +561,14 @@ function appendChatEntry(code, entry) {
 // ─── POST /api/rooms/:code/chat ──────────────────────────────────────────────
 
 router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
-  const code = req.params.code.toUpperCase();
-
   const { message, id } = req.body;
   if (!message || !String(message).trim()) {
     return res.status(400).json({ success: false, error: 'Message is required.' });
   }
   // Only members of the room may post, and the name shown is the account's,
   // never one sent by the browser. The member's id is saved with the line.
-  const room = readRooms().find(r => r.code === code);
+  const allRooms = readRooms();
+  const room = allRooms[roomIndex(allRooms, req.params.code, req.session.userId)];
   if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
   if (!access.inRoom(room, req.session.userId) || !access.canEnter(room, req.session.userId)) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
@@ -493,7 +582,7 @@ router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
   // client omitted it or sent something outside the makeChatId charset.
   const safeId = (typeof id === 'string' && /^[a-z0-9]{1,40}$/i.test(id)) ? id : makeChatId();
 
-  const ok = appendChatEntry(code, {
+  const ok = appendChatEntry(room.id, {
     type:       'message',
     id:         safeId,
     senderId:   req.session.userId,
@@ -512,9 +601,9 @@ router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
 // id); they age out of the 100-entry cap instead. No migration is performed.
 
 router.delete('/api/rooms/:code/chat/:id', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
 
@@ -546,9 +635,9 @@ router.delete('/api/rooms/:code/chat/:id', requireAuth, (req, res) => {
 // ─── DELETE /api/rooms/:code/study ───────────────────────────────────────────
 
 router.delete('/api/rooms/:code/study', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
   // Same rule as pausing: the host or any admin. Nothing of the study is sent
@@ -589,7 +678,7 @@ router.post('/api/rooms/create', requireAuth, (req, res) => {
   const rooms  = readRooms();
 
   let code;
-  do { code = generateCode(); } while (rooms.some(r => r.code === code));
+  code = roomNumber.generate(c => rooms.some(r => r.code === c));
 
   const now  = new Date().toISOString();
   const room = {
@@ -626,7 +715,7 @@ router.post('/api/rooms/create', requireAuth, (req, res) => {
         id:        randomUUID(),
         type:      'room_invite',
         from:      host ? host.fullName : 'Someone',
-        roomCode:  code,
+        roomId:    room.id,
         roomName:  room.name,
         createdAt: now,
         read:      false,
@@ -637,7 +726,7 @@ router.post('/api/rooms/create', requireAuth, (req, res) => {
     }
   }
 
-  res.json({ success: true, code });
+  res.json({ success: true, code, id: room.id });
 });
 
 // ─── GET /api/rooms/notifications ────────────────────────────────────────────
@@ -645,7 +734,18 @@ router.post('/api/rooms/create', requireAuth, (req, res) => {
 router.get('/api/rooms/notifications', requireAuth, (req, res) => {
   const users = readUsers();
   const user  = users.find(u => u.id === req.session.userId);
-  res.json({ success: true, notifications: (user && user.notifications) || [] });
+  // Room invitation notices link by the room's id, never its number (the
+  // invited member is not in the room yet). Older notices saved the number:
+  // it is looked up and replaced here, and dropped if the room has gone.
+  const rooms = readRooms();
+  const notifications = ((user && user.notifications) || []).map(n => {
+    if (!n || n.type !== 'room_invite') return n;
+    const room = rooms.find(r => r && (r.id === n.roomId || (n.roomCode && r.code === n.roomCode)));
+    const out = Object.assign({}, n, { roomId: room ? room.id : null });
+    delete out.roomCode;
+    return out;
+  });
+  res.json({ success: true, notifications });
 });
 
 // ─── POST /api/rooms/notifications/read ──────────────────────────────────────
@@ -668,9 +768,9 @@ router.post('/api/rooms/notifications/read', requireAuth, (req, res) => {
 // ─── DELETE /api/rooms/:code ──────────────────────────────────────────────────
 
 router.delete('/api/rooms/:code', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
 
@@ -687,7 +787,7 @@ router.delete('/api/rooms/:code', requireAuth, (req, res) => {
   writeRooms(rooms);
 
   const io = req.app.locals.io;
-  if (io) io.to(code).emit('room-closed', { code });
+  if (io) io.to(code).emit('room-closed', { roomId: code });
 
   res.json({ success: true });
 });
@@ -695,9 +795,9 @@ router.delete('/api/rooms/:code', requireAuth, (req, res) => {
 // ─── PATCH /api/rooms/:code/pause ────────────────────────────────────────────
 
 router.patch('/api/rooms/:code/pause', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
   if (rooms[idx].host !== req.session.userId && !getIsAdmin(req)) {
@@ -708,7 +808,7 @@ router.patch('/api/rooms/:code/pause', requireAuth, (req, res) => {
   writeRooms(rooms);
 
   const io = req.app.locals.io;
-  if (io) io.to(code).emit('room-paused', { code });
+  if (io) io.to(code).emit('room-paused', { roomId: code });
 
   res.json({ success: true });
 });
@@ -716,9 +816,9 @@ router.patch('/api/rooms/:code/pause', requireAuth, (req, res) => {
 // ─── PATCH /api/rooms/:code/resume ───────────────────────────────────────────
 
 router.patch('/api/rooms/:code/resume', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
+  const code  = idx === -1 ? '' : rooms[idx].id;   // the live channel
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
   if (rooms[idx].host !== req.session.userId && !getIsAdmin(req)) {
@@ -729,7 +829,7 @@ router.patch('/api/rooms/:code/resume', requireAuth, (req, res) => {
   writeRooms(rooms);
 
   const io = req.app.locals.io;
-  if (io) io.to(code).emit('room-resumed', { code });
+  if (io) io.to(code).emit('room-resumed', { roomId: code });
 
   res.json({ success: true });
 });
@@ -741,13 +841,17 @@ router.get('/api/rooms/list', requireAuth, (req, res) => {
   const io    = req.app.locals.io;
   const userId  = req.session.userId;
   const isAdmin = getIsAdmin(req);
-  // Private rooms are listed only for the host, people in them and invited
-  // members (admins see them in Admin > Live Rooms instead). A room's chat,
-  // study, members and invitations are only sent to those who may read it.
-  const roomsOut = rooms.filter(room => access.canEnter(room, userId)).map(room => {
-    const liveCount = io ? (io.sockets.adapter.rooms.get(room.code)?.size ?? 0) : 0;
+  // Every signed-in member sees every room. A private room they are not in
+  // shows only its name, host and a lock (invited members go straight in):
+  // never its number, topic, study, chat or people. Open rooms are as before.
+  const roomsOut = rooms.map(room => {
+    if (access.isPrivate(room) && !access.inRoom(room, userId)) {
+      const invited = access.isInvited(room, userId);
+      return { id: room.id, name: room.name, hostName: room.hostName, visibility: 'private', locked: !invited, invited };
+    }
+    const liveCount = io ? (io.sockets.adapter.rooms.get(room.id)?.size ?? 0) : 0;
     const out = Object.assign({}, room, { liveCount });
-    delete out.invited;
+    delete out.invited; delete out.removed;
     if (!access.canRead(room, userId, isAdmin)) {
       delete out.chat; delete out.study; delete out.members;
     }
@@ -759,9 +863,8 @@ router.get('/api/rooms/list', requireAuth, (req, res) => {
 // ─── GET /api/rooms/:code/members ────────────────────────────────────────────
 
 router.get('/api/rooms/:code/members', requireAuth, (req, res) => {
-  const code  = req.params.code.toUpperCase();
   const rooms = readRooms();
-  const room  = rooms.find(r => r.code === code);
+  const room  = rooms[roomIndex(rooms, req.params.code, req.session.userId)];
 
   if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
   if (!access.canRead(room, req.session.userId, getIsAdmin(req))) {
@@ -789,9 +892,8 @@ router.get('/api/rooms/:code/members', requireAuth, (req, res) => {
 //        someone: they lose access at once and their live connection leaves.
 
 function hostRoom(req, res) {
-  const code  = String(req.params.code || '').toUpperCase();
   const rooms = readRooms();
-  const idx   = rooms.findIndex(r => r.code === code);
+  const idx   = roomIndex(rooms, req.params.code, req.session.userId);
   if (idx === -1) { res.status(404).json({ success: false, error: 'Room not found.' }); return null; }
   if (rooms[idx].host !== req.session.userId) { res.status(403).json({ success: false, error: 'Not authorized.' }); return null; }
   if (!access.isPrivate(rooms[idx])) { res.status(400).json({ success: false, error: 'Only private rooms have an invitation list.' }); return null; }
@@ -825,12 +927,14 @@ router.post('/api/rooms/:code/invite', requireAuth, (req, res) => {
     return res.json(Object.assign({ success: true, already: true }, peopleOf(h.room, users)));
   }
   h.room.invited.push(invitee.id);
+  // An email invitation is how someone removed gets back in.
+  if (Array.isArray(h.room.removed)) h.room.removed = h.room.removed.filter(id => id !== invitee.id);
   writeRooms(h.rooms);
   const host = users.find(u => u.id === h.room.host);
   if (!Array.isArray(invitee.notifications)) invitee.notifications = [];
   invitee.notifications.push({
     id: randomUUID(), type: 'room_invite', from: host ? host.fullName : 'Someone',
-    roomCode: h.room.code, roomName: h.room.name, createdAt: new Date().toISOString(), read: false,
+    roomId: h.room.id, roomName: h.room.name, createdAt: new Date().toISOString(), read: false,
   });
   writeUsers(users);
   res.json(Object.assign({ success: true }, peopleOf(h.room, users)));
@@ -846,17 +950,30 @@ router.post('/api/rooms/:code/people/:id/remove', requireAuth, (req, res) => {
   if (h.room.members.length + h.room.invited.length === before) {
     return res.status(404).json({ success: false, error: 'That person is not in this room.' });
   }
+  // The room number no longer lets them in; an email invitation does.
+  if (!Array.isArray(h.room.removed)) h.room.removed = [];
+  if (!h.room.removed.includes(target)) h.room.removed.push(target);
   writeRooms(h.rooms);
   // Their invitation notice for this room goes too.
   const users = readUsers();
   const u = users.find(x => x.id === target);
   if (u && Array.isArray(u.notifications)) {
     const n = u.notifications.length;
-    u.notifications = u.notifications.filter(x => !(x && x.type === 'room_invite' && x.roomCode === h.room.code));
+    u.notifications = u.notifications.filter(x => !(x && x.type === 'room_invite' && (x.roomId === h.room.id || x.roomCode === h.room.code)));
     if (u.notifications.length !== n) writeUsers(users);
   }
-  require('../lib/live').removeFromRoom(req.app, h.room.code, target);
+  require('../lib/live').removeFromRoom(req.app, h.room.id, target);
   res.json(Object.assign({ success: true }, peopleOf(h.room, users)));
+});
+
+// POST /api/rooms/:code/new-number (host, private rooms): replace the number.
+// The old one stops working at once; everyone already in the room stays (the
+// room's pages and live connection use its id, not its number).
+router.post('/api/rooms/:code/new-number', requireAuth, (req, res) => {
+  const h = hostRoom(req, res); if (!h) return;
+  h.room.code = roomNumber.generate(c => h.rooms.some(r => r.code === c));
+  writeRooms(h.rooms);
+  res.json({ success: true, number: h.room.code, display: roomNumber.format(h.room.code) });
 });
 
 // Exposed so server.js's tooltip-broadcast socket handler can persist a shared

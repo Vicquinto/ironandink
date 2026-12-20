@@ -61,7 +61,7 @@
               esc(n.from) + ' invited you to a live study: <strong>' + esc(n.roomName) + '</strong>' +
             '</span>' +
             '<div class="rooms-notif-actions">' +
-              '<a class="btn-warm rooms-notif-join" href="/room/' + esc(n.roomCode) + '">Join Room</a>' +
+              (n.roomId ? '<a class="btn-warm rooms-notif-join" href="/room/' + esc(n.roomId) + '">Join Room</a>' : '') +
               '<button class="rooms-dismiss-btn" data-id="' + esc(n.id) + '">Dismiss</button>' +
             '</div>';
           notifList.appendChild(li);
@@ -102,6 +102,19 @@
         }
         roomsEmpty.style.display = 'none';
         var html = rooms.map(function (room) {
+          // A private room this member isn't in: name, host and a lock only.
+          // Locked → ask for the number; invited → straight in.
+          if (room.visibility === 'private' && (room.locked || room.invited)) {
+            var btnStyle = 'display:block;width:100%;padding:0.6rem;background:#5C1A28;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.95rem;margin-top:0.5rem;text-align:center;text-decoration:none;box-sizing:border-box;font-family:inherit;';
+            return '<div class="rooms-card" style="background:#f5ede0;border:1px solid #c4a882;border-radius:10px;padding:1.25rem 1.5rem;margin-bottom:1.25rem;max-width:420px;box-shadow:0 2px 6px rgba(0,0,0,0.08);">' +
+              '<div style="display:block;font-size:1.15rem;font-weight:700;margin-bottom:4px;"><span aria-hidden="true">&#128274;</span> ' + esc(room.name) + '</div>' +
+              '<div style="display:block;margin-bottom:4px;"><span class="rooms-badge rooms-badge-private">Private</span>' + (room.invited ? ' <span style="font-size:0.8rem;color:#5C1A28;">You\u2019re invited</span>' : '') + '</div>' +
+              '<div style="display:block;font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">Host: ' + esc(room.hostName) + '</div>' +
+              (room.invited
+                ? '<a class="rooms-join-btn" href="/room/' + esc(room.id) + '" style="' + btnStyle + '">Join Room</a>'
+                : '<button type="button" class="rooms-locked-btn" data-id="' + esc(room.id) + '" style="' + btnStyle + '">Enter room number</button>') +
+            '</div>';
+          }
           var paused    = room.status === 'paused';
           var liveCount = typeof room.liveCount === 'number' ? room.liveCount : 0;
           var badge = room.visibility === 'private'
@@ -122,12 +135,63 @@
             '<div style="display:block;margin-bottom:4px;">' + badge + ' ' + levelBadge + pausedBadge + '</div>' +
             '<div style="display:block;font-size:0.85rem;color:var(--text-muted);margin-bottom:4px;">Host: ' + esc(room.hostName) + '</div>' +
             '<div style="display:block;font-size:0.85rem;color:var(--text-muted);margin-bottom:12px;">' + liveCount + ' member' + (liveCount !== 1 ? 's' : '') + '</div>' +
-            '<a class="rooms-join-btn" href="/room/' + esc(room.code) + '" style="' + joinStyle + '">' + (paused ? 'Paused' : 'Join Room') + '</a>' +
+            '<a class="rooms-join-btn" href="/room/' + esc(room.id) + '" style="' + joinStyle + '">' + (paused ? 'Paused' : 'Join Room') + '</a>' +
           '</div>';
         }).join('');
         roomsList.insertAdjacentHTML('afterbegin', html);
+        roomsList.querySelectorAll('.rooms-locked-btn').forEach(function (b) {
+          b.addEventListener('click', function () { openNumberPrompt(b.getAttribute('data-id')); });
+        });
       })
       .catch(function () {});
+  }
+
+  // ── Entering by room number ────────────────────────────────────────────────
+  // POST /api/rooms/enter checks the number (and the wrong-guess limit) on the
+  // server. With roomId, the number must be that room's.
+  function enterByNumber(number, roomId) {
+    return fetch('/api/rooms/enter', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(roomId ? { number: number, roomId: roomId } : { number: number }),
+    }).then(function (r) { return r.json(); });
+  }
+
+  function openNumberPrompt(roomId) {
+    var overlay = document.createElement('div');
+    overlay.className = 'invite-confirm-overlay';
+    var card = document.createElement('div');
+    card.className = 'invite-confirm-card';
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
+    var msg = document.createElement('p');
+    msg.className = 'invite-confirm-msg'; msg.style.marginBottom = '12px';
+    msg.textContent = 'This is a private room. Enter the room number the host gave you.';
+    var input = document.createElement('input');
+    input.type = 'text'; input.className = 'form-input'; input.autocomplete = 'off'; input.maxLength = 20;
+    input.setAttribute('aria-label', 'Room number'); input.style.marginBottom = '10px'; input.style.width = '100%';
+    var err = document.createElement('p');
+    err.setAttribute('role', 'alert'); err.style.cssText = 'display:none;color:#8a2525;font-size:0.9rem;margin:0 0 10px;';
+    var row = document.createElement('div'); row.className = 'invite-confirm-actions';
+    var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn-warm invite-confirm-cancel-btn'; cancel.textContent = 'Cancel';
+    var go = document.createElement('button'); go.type = 'button'; go.className = 'invite-confirm-delete-btn'; go.textContent = 'Enter';
+    row.appendChild(cancel); row.appendChild(go);
+    [msg, input, err, row].forEach(function (n) { card.appendChild(n); });
+    overlay.appendChild(card); document.body.appendChild(overlay);
+    function close() { overlay.remove(); }
+    cancel.addEventListener('click', close);
+    overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(); });
+    function submit() {
+      var n = input.value.trim();
+      if (!n) { input.focus(); return; }
+      go.disabled = true;
+      enterByNumber(n, roomId).then(function (d) {
+        if (d.success) { window.location.href = d.url; return; }
+        err.textContent = d.error || 'Not entered.'; err.style.display = 'block'; go.disabled = false;
+      }).catch(function (e) { err.textContent = e.message; err.style.display = 'block'; go.disabled = false; });
+    }
+    go.addEventListener('click', submit);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); if (e.key === 'Escape') close(); });
+    input.focus();
   }
 
   // ── Create Modal ───────────────────────────────────────────────────────────
@@ -155,7 +219,7 @@
           '<option value="open">Open — Anyone Can Join</option>' +
         '</select>' +
         '<p id="roomPrivateNote" style="display:none;font-size:0.88rem;color:#5C1A28;line-height:1.5;margin:-0.75rem 0 1.25rem;">' +
-          'Only people you invite can see or enter this room. Iron &amp; Ink admins can see that it exists and can close it, but can\u2019t read it unless you invite them.' +
+          'Only people you invite or give the room number to can enter. Members can see the room\u2019s name and that you are the host. Iron &amp; Ink admins can close the room, but can\u2019t read it unless you invite them.' +
         '</p>' +
 
         '<p id="roomsCreateError" style="display:none;color:#c05050;font-size:0.88rem;margin:0 0 0.75rem;"></p>' +
@@ -222,7 +286,7 @@
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (data.success) {
-        window.location.href = '/room/' + data.code;
+        window.location.href = '/room/' + (data.id || data.code);
       } else {
         createError.textContent   = data.error || 'Failed to create room.';
         createError.style.display = 'block';
@@ -244,7 +308,7 @@
   if (startRoomBtn) {
     startRoomBtn.insertAdjacentHTML('afterend',
       '<div style="display:flex;gap:0.75rem;align-items:center;margin-bottom:1.5rem;max-width:420px;">' +
-        '<input type="text" id="joinCodeInput" placeholder="Enter room code" maxlength="6" autocomplete="off" style="flex:1;padding:0.6rem 0.75rem;border:1px solid #c4a882;border-radius:6px;font-size:0.95rem;">' +
+        '<input type="text" id="joinCodeInput" placeholder="Enter room code" maxlength="20" autocomplete="off" style="flex:1;padding:0.6rem 0.75rem;border:1px solid #c4a882;border-radius:6px;font-size:0.95rem;">' +
         '<button id="joinCodeBtn" style="background:#5C1A28;color:#fff;border:none;border-radius:6px;padding:0.6rem 1.25rem;font-size:0.95rem;cursor:pointer;white-space:nowrap;">Join Room</button>' +
       '</div>'
     );
@@ -253,27 +317,27 @@
   }
 
   if (joinCodeBtn) {
+    // Join with code: checked on the server (wrong numbers count towards the
+    // limit); the message says what went wrong.
     joinCodeBtn.addEventListener('click', function () {
-      var code = joinCodeInput.value.trim().toUpperCase();
+      var code = joinCodeInput.value.trim();
       if (!code) {
         showToast('Please enter a room code.', true);
         joinCodeInput.focus();
         return;
       }
-      window.location.href = '/room/' + code;
+      joinCodeBtn.disabled = true;
+      enterByNumber(code).then(function (d) {
+        if (d.success) { window.location.href = d.url; return; }
+        joinCodeBtn.disabled = false;
+        showToast(d.error || 'Could not join.', true);
+      }).catch(function (e) { joinCodeBtn.disabled = false; showToast('Error: ' + e.message, true); });
     });
   }
 
   if (joinCodeInput) {
     joinCodeInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') {
-        var code = joinCodeInput.value.trim().toUpperCase();
-        if (!code) {
-          showToast('Please enter a room code.', true);
-          return;
-        }
-        window.location.href = '/room/' + code;
-      }
+      if (e.key === 'Enter' && joinCodeBtn) joinCodeBtn.click();
     });
   }
 

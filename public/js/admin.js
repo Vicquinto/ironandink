@@ -913,17 +913,17 @@
           '</span>' +
         '</div>' +
         '<div class="article-card-meta">' +
-          '<span style="font-family:\'Courier New\',monospace; font-size:0.85rem; color:var(--warm-brown);">' + esc(r.code) + '</span>' +
+          (r.code ? '<span style="font-family:\'Courier New\',monospace; font-size:0.85rem; color:var(--warm-brown);">' + esc(r.code) + '</span>' : '') +
           '<span class="community-card-author">Host: ' + esc(r.hostName) + '</span>' +
           '<span class="article-card-date">' + r.memberCount + ' member' + (r.memberCount !== 1 ? 's' : '') + '</span>' +
           '<span class="article-card-date">Created ' + fmtDate(r.createdAt) + '</span>' +
         '</div>' +
         '<div style="display:flex; gap:10px; margin-top:12px;">' +
-          '<button class="btn-warm admin-room-state-btn" data-code="' + esc(r.code) + '" data-action="' + (paused ? 'resume' : 'pause') + '" style="font-size:0.82rem; padding:6px 14px;">' +
+          '<button class="btn-warm admin-room-state-btn" data-code="' + esc(r.id) + '" data-action="' + (paused ? 'resume' : 'pause') + '" style="font-size:0.82rem; padding:6px 14px;">' +
             (paused ? 'Resume Room' : 'Pause Room') +
           '</button>' +
-          '<button class="btn-warm admin-room-clear-btn" data-code="' + esc(r.code) + '" style="font-size:0.82rem; padding:6px 14px;">Clear Study</button>' +
-          '<button class="btn-reject admin-room-delete-btn" data-code="' + esc(r.code) + '" style="font-size:0.82rem; padding:6px 14px;">Delete Room</button>' +
+          '<button class="btn-warm admin-room-clear-btn" data-code="' + esc(r.id) + '" style="font-size:0.82rem; padding:6px 14px;">Clear Study</button>' +
+          '<button class="btn-reject admin-room-delete-btn" data-code="' + esc(r.id) + '" style="font-size:0.82rem; padding:6px 14px;">Delete Room</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -961,7 +961,7 @@
     adminRoomsList.querySelectorAll('.admin-room-clear-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var code = btn.getAttribute('data-code');
-        showConfirm('Clear the study shown in room ' + code + '?', 'Clear Study', async function () {
+        showConfirm('Clear the study shown in this room?', 'Clear Study', async function () {
           btn.disabled = true;
           try {
             var res  = await fetch('/api/rooms/' + encodeURIComponent(code) + '/study', { method: 'DELETE' });
@@ -977,7 +977,7 @@
     adminRoomsList.querySelectorAll('.admin-room-delete-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var code = btn.getAttribute('data-code');
-        showConfirm('Delete room ' + code + '? All members will be redirected.', 'Delete', async function () {
+        showConfirm('Delete this room? All members will be redirected.', 'Delete', async function () {
           btn.disabled = true;
           btn.textContent = 'Deleting…';
           try {
