@@ -510,6 +510,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
           <span class="teacher-topbar-label">${modeLabel}</span>
           <h2 class="teacher-topbar-title" id="teacherStudyTitle">${escapeHtml(study.topic)}</h2>
           <span class="guide-type-badge-slot teacher-type-badge" id="teacherStudyTypeBadge"></span>
+          <span class="guide-length-slot teacher-length" id="teacherStudyLength"></span>
         </div>
         <div class="teacher-topbar-links">
           <a class="sn-link" href="/study-notes/${escapeHtml(encodeURIComponent(study.id))}">Study Notes</a>
@@ -633,13 +634,13 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
     activeSection: 'teacher',
     title: 'Study with a Teacher',
     content,
-    scripts: `<script src="/js/study-badges.js?v=7"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=11"></script>
 <script src="/js/teacher-points.js?v=1"></script>
-<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
+<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>
 <script>window.TEACHER_BOOT = ${inlineJson(boot)};</script>
-<script src="/js/teacher.js?v=20"></script>`,
+<script src="/js/teacher.js?v=21"></script>`,
   }));
 });
 

@@ -50,6 +50,7 @@
   const fontIncBtn        = document.getElementById('fontIncBtn');
   const studyTypePicker   = document.getElementById('studyTypePicker');
   const guideReadingLevel  = document.getElementById('guideReadingLevel');
+  const guideLength        = document.getElementById('guideLength');
   const levelsLineStudy    = document.getElementById('studyLevelsLineStudy');
   const levelsLink         = document.getElementById('studyLevelsLink');
 
@@ -925,6 +926,8 @@
       if (guideTypeBadge) guideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(currentGuide.studyType) : '';
       // The reading level the server actually used (the member's setting).
       if (guideReadingLevel) guideReadingLevel.innerHTML = window.studyReadingLevelLabel ? window.studyReadingLevelLabel(currentGuide.readingLevel) : '';
+      // Its length: words a reader sees and reading time (study-badges.js).
+      if (guideLength) guideLength.innerHTML = window.studyLengthLabel ? window.studyLengthLabel(data.content) : '';
       guideBody.innerHTML      = renderMarkdown(data.content);
       window.enhanceFurtherStudies(guideBody);
       // Opposing Views: Part 1 note, Part 2 Hide/Show, and the Writing link

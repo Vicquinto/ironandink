@@ -290,6 +290,7 @@ router.get('/study', requireAuth, (req, res) => {
         <span class="guide-translation-badge" id="guideBadge"></span>
         <span class="guide-type-badge-slot" id="guideTypeBadge"></span>
         <span class="guide-reading-level-slot" id="guideReadingLevel"></span>
+        <span class="guide-length-slot" id="guideLength"></span>
       </div>
       <div class="guide-font-toolbar">
         <button class="guide-font-btn guide-font-btn-sm" id="fontDecBtn">A&#8722;</button>
@@ -348,7 +349,7 @@ router.get('/study', requireAuth, (req, res) => {
     activeSection: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=7"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=39"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=94"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=1"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=40"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};

@@ -136,6 +136,9 @@
   // The study's type beside its title, as the Library card shows it (study-badges.js).
   var typeSlot = document.getElementById('teacherStudyTypeBadge');
   if (typeSlot && window.studyTypeBadge) typeSlot.innerHTML = window.studyTypeBadge(BOOT.studyType);
+  // Its length: words a reader sees and reading time (study-badges.js).
+  var lengthSlot = document.getElementById('teacherStudyLength');
+  if (lengthSlot && window.studyLengthLabel) lengthSlot.innerHTML = window.studyLengthLabel(BOOT.content || '');
 
   var heads = [];
   if (studyBody && window.renderMarkdown) {

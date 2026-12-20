@@ -18,6 +18,11 @@
 
 const WHATS_NEW = [
   {
+    date:  'December 20, 2026',
+    title: 'Study length at a glance',
+    body:  `Every study now shows how long it is, for example "2,956 words · about 15 min read". You'll see it beside a study's other labels when you open it, and on the study cards in your Library and in Community. It counts the words you actually read, Scripture included, and works for every study you've already saved too.`
+  },
+  {
     date:  'December 19, 2026',
     title: 'Children\'s stories retired',
     body:  `Iron & Ink is written for adults, so we've stopped offering children's stories. Any you've saved are still in your Library.`

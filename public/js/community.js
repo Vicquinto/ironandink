@@ -431,7 +431,6 @@
   }
 
   function studyCard(s) {
-    var words    = s.content ? s.content.trim().split(/\s+/).length : 0;
     var adminBtn = IS_ADMIN
       ? '<button class="btn-warm community-study-unshare" data-id="' + esc(s.id) + '" style="font-size:0.78rem; padding:5px 12px;">Remove from Community</button>'
       : '';
@@ -444,7 +443,8 @@
         '<span class="study-card-translation">' + esc(s.translation || 'ASV') + '</span>' +
         '<span class="community-card-author">' + esc(s.authorName || '') + '</span>' +
         '<span class="article-card-date">' + fmtDate(s.sharedAt) + '</span>' +
-        '<span class="article-word-count">' + words + ' words</span>' +
+        // Words a reader sees and reading time (study-badges.js).
+        (window.studyLengthLabel ? window.studyLengthLabel(s.content) : '') +
       '</div>' +
       '<div class="community-card-footer">' +
         '<button class="btn-warm community-study-read" style="font-size:0.82rem; padding:6px 14px;">Read</button>' +
@@ -493,7 +493,8 @@
         '<span class="study-card-translation">' + esc(s.translation || 'ASV') + '</span>' +
         ' ' + studyTypeBadge(s.studyType) +
         (s.studyLevel ? ' ' + studyLevelBadge(s.studyLevel) : '') +
-        (s.readingLevel && window.studyReadingLevelLabel ? ' ' + window.studyReadingLevelLabel(s.readingLevel) : '');
+        (s.readingLevel && window.studyReadingLevelLabel ? ' ' + window.studyReadingLevelLabel(s.readingLevel) : '') +
+        (window.studyLengthLabel ? ' ' + window.studyLengthLabel(s.content) : '');
     }
     setReaderArticleSections(false);   // studies have no Amen / comments
     readerReturnTo = 'studies';

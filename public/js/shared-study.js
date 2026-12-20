@@ -12,6 +12,9 @@
   // The reading level it was worded at, if it has one.
   var readingSlot = document.getElementById('sharedStudyReadingLevel');
   if (readingSlot && window.studyReadingLevelLabel) readingSlot.innerHTML = window.studyReadingLevelLabel(BOOT.readingLevel);
+  // Its length: words a reader sees and reading time.
+  var lengthSlot = document.getElementById('sharedStudyLength');
+  if (lengthSlot && window.studyLengthLabel) lengthSlot.innerHTML = window.studyLengthLabel(String(BOOT.content || ''));
   var body = document.getElementById('sharedStudyBody');
   if (!body) return;
   if (window.renderMarkdown) body.innerHTML = window.renderMarkdown(String(BOOT.content || ''));

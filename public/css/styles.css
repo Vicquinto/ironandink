@@ -2626,6 +2626,19 @@ body {
 .guide-reading-level-slot { display: inline-flex; align-items: center; }
 .guide-reading-level-slot:empty { display: none; }
 .shared-study-reading-level { display: block; margin-top: 4px; }
+/* Study length (study-badges.js studyLengthLabel): "2,956 words · about 15 min
+   read". Information only, quiet like the reading level label; never wraps
+   mid-phrase, so on a phone it drops to its own line inside the wrapping row. */
+.study-length {
+  font-size: 0.78rem;
+  color: var(--warm-brown);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.guide-length-slot { display: inline-flex; align-items: center; }
+.guide-length-slot:empty { display: none; }
+.shared-study-length,
+.teacher-length { display: block; margin-top: 4px; }
 .teacher-type-badge,
 .shared-study-type-badge { margin-top: 6px; }
 

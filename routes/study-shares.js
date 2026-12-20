@@ -511,16 +511,17 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
         <h2 class="page-title">${escapeHtml(study.topic || 'Untitled study')}</h2>
         <span class="guide-type-badge-slot shared-study-type-badge" id="sharedStudyTypeBadge"></span>
         <span class="guide-reading-level-slot shared-study-reading-level" id="sharedStudyReadingLevel"></span>
+        <span class="guide-length-slot shared-study-length" id="sharedStudyLength"></span>
         <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')} with their Study Notes. Read only.</p>
         <a class="sn-link" href="${escapeHtml(base)}">Back to the Study Notes</a>
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,
-    scripts: `<script src="/js/study-badges.js?v=7"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/opposing-views.js?v=3"></script>
 <script>window.SHARED_STUDY_BOOT = ${inlineJson({ content: study.content || '', studyType: study.studyType || null, readingLevel: study.readingLevel || null })};</script>
-<script src="/js/shared-study.js?v=3"></script>`,
+<script src="/js/shared-study.js?v=4"></script>`,
   }));
 });
 

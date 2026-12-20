@@ -166,6 +166,8 @@
             sharedBadge +
             completedBadge +
             lineageBadge(s) +
+            // Words and reading time, from the study's text (study-badges.js).
+            (window.studyLengthLabel ? window.studyLengthLabel(s.content) : '') +
             // The In progress view mixes archived studies in: say which.
             (showingInProgress && isArchived ? '<span class="study-card-archived" title="Archived in your Library">Archived</span>' : '') +
           '</div>' +
@@ -548,6 +550,7 @@
   var libGuideBadge = document.getElementById('libGuideBadge');
   var libGuideTypeBadge = document.getElementById('libGuideTypeBadge');
   var libGuideReadingLevel = document.getElementById('libGuideReadingLevel');
+  var libGuideLength = document.getElementById('libGuideLength');
   var libGuideBody  = document.getElementById('libGuideBody');
   var studyCardsGrid = document.getElementById('studyCardsGrid');
   var libFilterBar   = document.querySelector('#tab-studies .library-filter-bar');
@@ -670,6 +673,8 @@
     if (libGuideTypeBadge) libGuideTypeBadge.innerHTML = window.studyTypeBadge ? window.studyTypeBadge(study.studyType) : '';
     // The reading level it was worded at; nothing for a study without one.
     if (libGuideReadingLevel) libGuideReadingLevel.innerHTML = window.studyReadingLevelLabel ? window.studyReadingLevelLabel(study.readingLevel) : '';
+    // Its length: words a reader sees and reading time (study-badges.js).
+    if (libGuideLength) libGuideLength.innerHTML = window.studyLengthLabel ? window.studyLengthLabel(study.content) : '';
     libGuideBody.innerHTML    = renderMarkdown(study.content);
     // Upgrade Further-Studies lines into clickable branch buttons (shared enhancer).
     // Gate any prompt that already has a child branched from it: build the explored
