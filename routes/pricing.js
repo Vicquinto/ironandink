@@ -1,9 +1,10 @@
 // ─── Pricing / Upgrade page ──────────────────────────────────────────────────
 // Standalone public router (same shape as routes/copyright.js): self-contained
-// HTML that borrows only the shared CSS variables from styles.css. The page
-// ALWAYS renders so it can be previewed during the dark launch, but the Subscribe
-// buttons only *function* when BILLING_ENABLED is true AND the visitor is logged
-// in. While dark, they render as a disabled "Coming soon" state.
+// HTML that borrows only the shared CSS variables from styles.css. While
+// BILLING_ENABLED is not true, /pricing sends visitors to the home page (no prices
+// are shown while membership is free); the page and its code stay here so it
+// returns as soon as billing is switched on. The Subscribe buttons only *function*
+// when the visitor is also logged in.
 //
 // Framing is honest per the locked rules: Free members can always JOIN Live Rooms
 // to study alongside others; the paid tier unlocks unlimited studies plus the
@@ -14,6 +15,7 @@ const router  = express.Router();
 const { BILLING_ENABLED, PRICING, FREE_STUDY_LIMIT } = require('../lib/entitlements');
 
 router.get('/pricing', (req, res) => {
+  if (!BILLING_ENABLED) return res.redirect('/');
   const loggedIn = !!(req.session && req.session.userId);
 
   // Button behavior:

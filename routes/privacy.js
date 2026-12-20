@@ -63,17 +63,17 @@ router.get('/privacy', (req, res) => {
         posts, and live-room activity you generate on the platform.</li>
         <li><strong>Usage information</strong> &mdash; how you use Iron &amp; Ink (features used,
         timestamps, last sign-in), which helps us understand activity and improve the service.</li>
-        <li><strong>Payment information</strong> &mdash; handled entirely by our processor, Stripe. We
-        receive limited billing details such as your subscription status and whether a payment succeeded;
-        we never see or store your full card number.</li>
+        <li><strong>Payment information</strong> &mdash; Iron &amp; Ink does not currently take payments.
+        If paid membership is offered, payments will be handled by our processor, Stripe, and we will never
+        see or store your full card number.</li>
         <li><strong>Messages you send us</strong> &mdash; such as feedback or support requests.</li>
       </ul>
 
       <p class="copy-body">
         <strong>2. How we use your information.</strong> To operate and provide the service; sign you in
-        securely; generate your studies and other content; send you necessary emails (account links, account
-        and billing notices); understand and improve how the platform is used; process payments; and
-        protect the community and enforce our terms.
+        securely; generate your studies and other content; send you necessary emails (account links and
+        account notices); understand and improve how the platform is used; and protect the community and
+        enforce our terms.
       </p>
 
       <p class="copy-body">
@@ -86,9 +86,10 @@ router.get('/privacy', (req, res) => {
 
       <p class="copy-body">
         <strong>4. Service providers we share with.</strong> We share only what&rsquo;s necessary with
-        trusted providers who help us run Iron &amp; Ink: <strong>Stripe</strong> (payments),
-        <strong>SendGrid</strong> (email delivery), and <strong>Anthropic</strong> (AI content
-        generation). We do <strong>not</strong> sell your personal information to anyone.
+        trusted providers who help us run Iron &amp; Ink: <strong>GreenGeeks</strong> (email delivery) and
+        <strong>Anthropic</strong> (AI content generation). If paid membership is offered,
+        <strong>Stripe</strong> will handle payments. We do <strong>not</strong> sell your personal
+        information to anyone.
       </p>
 
       <p class="copy-body">

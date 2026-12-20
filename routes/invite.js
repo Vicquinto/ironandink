@@ -602,7 +602,7 @@ router.post('/api/invite-request', async (req, res) => {
   }
 
   // Best-effort admin notification carrying the applicant's full application.
-  // Fire-and-forget with its own catch so a SendGrid outage never delays or fails
+  // Fire-and-forget with its own catch so a mail relay outage never delays or fails
   // the applicant's confirmation.
   sendNewMemberNotification(record)
     .catch(err => console.error('[newMemberNotify] unexpected:', err.message));

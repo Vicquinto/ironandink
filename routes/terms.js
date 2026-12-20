@@ -85,14 +85,10 @@ router.get('/terms', (req, res) => {
 
       <div class="copy-section-heading">5. Subscriptions, billing, and cancellation</div>
       <p class="copy-body">
-        Portions of the Service are offered free of charge, and portions require a paid subscription.
-        Subscription prices, billing intervals, and what each tier includes are shown at the point of
-        purchase. Paid subscriptions are billed in advance on a recurring basis through our payment
-        processor. Cancellation, refunds, and what happens to your access when a subscription ends are
-        governed by our <a href="/cancellation-refund">Cancellation &amp; Refund Policy</a>, which is
-        incorporated into these Terms by reference. We never want cost to be the reason a Christian cannot
-        study God&rsquo;s Word with us; where genuine hardship exists, access may be provided at no charge
-        at our discretion.
+        Iron &amp; Ink does not currently charge for membership. If paid membership is offered, the price,
+        billing terms, and what it includes will be shown before you pay, and no one will be charged without
+        agreeing to it. Our <a href="/cancellation-refund">Cancellation &amp; Refund Policy</a> is part of
+        these Terms. We never want cost to be the reason a Christian cannot study God&rsquo;s Word with us.
       </p>
 
       <div class="copy-section-heading">6. AI-generated study content</div>
@@ -123,7 +119,7 @@ router.get('/terms', (req, res) => {
         and use them for your own study and for use within your household or small group. We reserve all
         rights not expressly granted. You retain ownership of the answers, reasons, and other content you
         submit to us; by submitting it, you give us permission to use it as needed to operate the Service
-        (for example, to review an invitation request or to display your presence in a Live Room).
+        (for example, to process your questionnaire or to display your presence in a Live Room).
       </p>
 
       <div class="copy-section-heading">9. Live Rooms</div>

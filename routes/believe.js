@@ -216,12 +216,6 @@ function buildContent() {
         and grow together in sound doctrine &mdash; a place shaped by a high view of
         God&rsquo;s Word and a commitment to the historic doctrines of grace.
       </p>
-      <div class="believe-placeholder">
-        <strong>[ More to come ]</strong> &mdash; Carlo and Jamie will be adding more
-        personal background here in a future update: the journey that led to building
-        Iron &amp; Ink, what it means to them, and why this kind of community matters.
-        Check back soon.
-      </div>
     </div>
 
     <!-- ── Contact ── -->
