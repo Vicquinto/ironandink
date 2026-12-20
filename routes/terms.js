@@ -1,6 +1,6 @@
 // ─── Terms of Service ────────────────────────────────────────────────────────
 // Standalone public page, same pattern as routes/copyright.js. Public (no auth).
-// Cross-links: §5 & §10 -> /cancellation-refund ; §6 -> /what-we-believe#ai.
+// Cross-links: §5 -> /cancellation-refund ; §6 -> /what-we-believe#ai.
 //
 // The operator's name comes from lib/operator.js (no placeholders remain). The
 // mailing address is the current temporary one.
@@ -83,7 +83,7 @@ router.get('/terms', (req, res) => {
         for conduct that violates this section.
       </p>
 
-      <div class="copy-section-heading">5. Subscriptions, billing, and cancellation</div>
+      <div class="copy-section-heading">5. Membership and cost</div>
       <p class="copy-body">
         Iron &amp; Ink does not currently charge for membership. If paid membership is offered, the price,
         billing terms, and what it includes will be shown before you pay, and no one will be charged without
@@ -136,9 +136,7 @@ router.get('/terms', (req, res) => {
         access if you violate these Terms, if we are required to by law, or if we reasonably believe
         continued access poses a risk to the community or to the Service. If your access ends, the sections
         of these Terms that by their nature should survive &mdash; including ownership, disclaimers,
-        limitation of liability, and governing law &mdash; will continue to apply. Provisions of the
-        <a href="/cancellation-refund">Cancellation &amp; Refund Policy</a> govern any billing consequences
-        of termination.
+        limitation of liability, and governing law &mdash; will continue to apply.
       </p>
 
       <div class="copy-section-heading">11. Disclaimers</div>

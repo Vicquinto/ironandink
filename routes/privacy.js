@@ -86,9 +86,12 @@ router.get('/privacy', (req, res) => {
 
       <p class="copy-body">
         <strong>4. Service providers we share with.</strong> We share only what&rsquo;s necessary with
-        trusted providers who help us run Iron &amp; Ink: <strong>GreenGeeks</strong> (email delivery) and
-        <strong>Anthropic</strong> (AI content generation). If paid membership is offered,
-        <strong>Stripe</strong> will handle payments. We do <strong>not</strong> sell your personal
+        trusted providers who help us run Iron &amp; Ink: <strong>DigitalOcean</strong> (hosting, where your
+        account and content are stored), <strong>GreenGeeks</strong> (email delivery), and
+        <strong>Anthropic</strong> (AI content generation). Some pages also load fonts, scripts, or maps
+        directly from Google Fonts, jsDelivr, and the University of Gothenburg. When they do, those services
+        receive basic technical details from your browser, such as your IP address. If paid membership is
+        offered, <strong>Stripe</strong> will handle payments. We do <strong>not</strong> sell your personal
         information to anyone.
       </p>
 
