@@ -3011,6 +3011,49 @@ body {
 .restyle-undo-btn:hover { opacity: 1; }
 
 /* Preview overlay — centered modal above the workspace with a backdrop. */
+/* Full-draft "Drafting…" preview (writing.js openDraftPreview): the draft
+   arrives here; the article changes only when the server confirms it is
+   finished. Same scrim and card as the restyle preview. */
+.draft-preview-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 40px 20px;
+}
+.draft-preview-panel {
+  background: var(--bg);
+  border: 1px solid rgba(160,132,92,0.3);
+  border-radius: 8px;
+  width: 100%;
+  max-width: 720px;
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 20px;
+}
+.draft-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+.draft-preview-title { font-size: 1.15rem; color: var(--accent); letter-spacing: 0.03em; }
+.draft-preview-note { font-size: 0.82rem; color: var(--warm-brown); margin: 6px 0 12px; flex-shrink: 0; }
+.draft-preview-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 140px;
+  white-space: pre-wrap;
+  color: var(--text);
+  font-family: Georgia, serif;
+  font-size: 0.95rem;
+  line-height: 1.8;
+  padding-right: 6px;
+}
+@media (max-width: 600px) {
+  .draft-preview-overlay { padding: 16px 10px; }
+  .draft-preview-panel { padding: 16px 16px 14px; max-height: calc(100vh - 32px); }
+}
+
 .restyle-overlay {
   position: fixed;
   inset: 0;

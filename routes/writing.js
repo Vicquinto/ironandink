@@ -9,10 +9,46 @@ const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
 const { sanitizeArticleHtml } = require('../lib/articleHtml');
 const { memberStudyLevel } = require('../lib/member-levels');
+const { generateCompleteStudy, IncompleteStudyError } = require('../lib/study-complete');
+const { startKeepAlive } = require('../lib/keep-alive');
+
+// ─── Never cut off ───────────────────────────────────────────────────────────
+// A member never receives, applies or saves Writing text that was cut off or
+// failed partway.
+//   • generate and the full draft (converse with fullDraft) run through
+//     generateCompleteStudy (lib/study-complete.js): a draft stopped at the
+//     limit is continued (up to twice) and joined, Scripture is inserted only
+//     into the joined text, and anything still unfinished is an error with no
+//     text.
+//   • converse, restyle and rewrite still stream, but the stream only ends with
+//     {complete:true} + [DONE] when the model finished normally. Any other end
+//     (the limit, a refusal after text, an API error) sends
+//     {error: WRITING_NOT_FINISHED, incomplete: true} instead, and the client
+//     discards what arrived. A dropped connection never gets the completion
+//     event either, so the client treats it the same way.
+const WRITING_MAX_TOKENS  = 32000;   // generate, converse (incl. full draft), rewrite
+const RESTYLE_MAX_TOKENS  = 64000;   // restyle rewrites a whole draft
+const WRITING_NOT_FINISHED = "We couldn't finish this. Please try again.";
+const WRITING_CONTINUE_INSTRUCTION = 'Your draft above was cut off by a length limit before it was finished. Continue it exactly where it stops: begin with the next paragraph after the last one shown. Do not repeat anything already written, do not restart, summarize or introduce, and do not add any comment, note or heading about continuing. Write the rest of the piece, including every remaining part, in the same voice, form and format, quoting Scripture only with {{verse:Book Chapter:Verse}} markers as instructed.';
+const finishedNormally = (m) => !!m && (m.stop_reason === 'end_turn' || m.stop_reason === 'stop_sequence');
+
+// SSE end for the streamed routes: the completion signal only on a normal finish.
+function endStream(res, route, finalMsg, extra) {
+  if (res.writableEnded) return;
+  if (finishedNormally(finalMsg)) {
+    if (extra) extra();
+    res.write(`data: ${JSON.stringify({ complete: true })}\n\n`);
+    res.write('data: [DONE]\n\n');
+  } else {
+    console.warn(`[Writing/${route}] NOT COMPLETE — not delivered: stop_reason=${finalMsg && finalMsg.stop_reason} output_tokens=${finalMsg && finalMsg.usage ? finalMsg.usage.output_tokens : '?'}`);
+    res.write(`data: ${JSON.stringify({ error: WRITING_NOT_FINISHED, incomplete: true })}\n\n`);
+  }
+  res.end();
+}
 
 // Cache-busters for the Writing page's own assets (bump when they change).
 const QUILL_ASSET_VER   = '2.0.3';
-const WRITING_ASSET_VER = '43';
+const WRITING_ASSET_VER = '44';
 
 const router       = express.Router();
 
@@ -737,37 +773,98 @@ Q5 (Connection to life and doxology): ${answers.q5}
 
 Generate the ${tierLabel} now.`;
 
-  // All tiers on Opus 5.5. Thinking is always on for this model and counts
-  // toward max_tokens, so the per-tier output size gets 8000 tokens of headroom.
+  // All tiers on Opus 5.5. Thinking is always on and counts toward max_tokens.
+  // The draft is streamed from the API (the SDK refuses a long non-streaming
+  // call) and finished or refused by generateCompleteStudy; the member gets
+  // JSON as before, with spaces sent while it works (lib/keep-alive.js).
   const model  = 'claude-opus-5-5';
-  const tokens = (tier === 3 ? 4000 : tier === 2 ? 3000 : 1500) + 8000;
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  let current = null, gone = false;
+  res.on('close', () => { if (!res.writableEnded) { gone = true; try { current && current.abort(); } catch {} } });
+  const keepAlive = startKeepAlive(res);
 
   try {
-    const message = await client.messages.create({
-      model,
-      max_tokens:    tokens,
-      output_config: { effort: 'medium' },
-      system:        systemPrompt,
-      messages:      [{ role: 'user', content: userPrompt }],
+    const done = await generateCompleteStudy({
+      userMessage: userPrompt,
+      continueInstruction: WRITING_CONTINUE_INSTRUCTION,
+      call: (messages) => {
+        if (gone) throw new Error('member left');
+        current = client.messages.stream({
+          model,
+          max_tokens:    WRITING_MAX_TOKENS,
+          output_config: { effort: 'medium' },
+          system:        systemPrompt,
+          messages,
+        });
+        return current.finalMessage();
+      },
+      onRefusal: (message) => Object.assign(new Error('refusal'), { isRefusal: true, category: message.stop_details && message.stop_details.category }),
     });
-
-    // The response can open with (empty) thinking blocks — read text blocks only.
-    const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    if (message.stop_reason === 'refusal' || !text) {
-      console.error('[Writing/generate] no text returned — stop_reason:', message.stop_reason);
-      return res.status(500).json({ success: false, error: 'Generation failed. Please try again.' });
-    }
-
+    if (done.continuations || done.restarts) console.warn(`[Writing/generate] finished after continuations=${done.continuations} restarts=${done.restarts}`);
     // Core-prompt output quotes Scripture via {{verse:...}} markers — insert the
-    // verified verse text (NASB primary, ASV fallback) and append the Lockman
-    // notice when NASB text appears.
-    res.json({ success: true, content: injectWithAttribution(text) });
+    // verified verse text (NASB primary, ASV fallback) into the JOINED draft and
+    // append the Lockman notice when NASB text appears.
+    keepAlive.send({ success: true, content: injectWithAttribution(done.text) });
   } catch (err) {
-    console.error('[Writing/generate]', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    if (err instanceof IncompleteStudyError) {
+      console.warn(`[Writing/generate] NOT COMPLETE — not delivered: reason="${err.reason}" continuations=${err.info.continuations} restarts=${err.info.restarts}`);
+    } else {
+      console.error('[Writing/generate]', err.isRefusal ? 'refusal — category: ' + err.category : err.message);
+    }
+    keepAlive.send({ success: false, error: WRITING_NOT_FINISHED });
   }
 });
+
+// ─── Full draft (converse with fullDraft) ────────────────────────────────────
+// "Draft it into the article". The member sees the draft arrive in a
+// "drafting…" preview ({preview} pieces; {previewReset} when a continuation
+// restarts the preview from the kept text). Only when the whole draft is
+// finished does the server send {draft, complete:true} + [DONE]: the client
+// writes the article and saves only then. Anything else ends with
+// {error, incomplete:true} and the article stays exactly as it was.
+async function streamFullDraft({ res, client, model, effort, systemBlocks, apiMessages }) {
+  let current = null, closed = false;
+  res.on('close', () => { if (!res.writableEnded) { closed = true; try { current && current.abort(); } catch {} } });
+  const send = (obj) => { if (!closed && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`); };
+  // SSE comment lines keep a quiet connection open (nginx, the browser).
+  const heartbeat = setInterval(() => { if (!closed && !res.writableEnded) res.write(': keep-alive\n\n'); }, 15000);
+  try {
+    const done = await generateCompleteStudy({
+      messages: apiMessages,
+      continueInstruction: WRITING_CONTINUE_INSTRUCTION,
+      call: (messages) => {
+        if (closed) throw new Error('member left');
+        const kept = messages.length > apiMessages.length ? messages[messages.length - 2].content : '';
+        send({ previewReset: kept ? kept + '\n\n' : '' });
+        current = client.messages.stream({
+          model,
+          max_tokens:    WRITING_MAX_TOKENS,
+          output_config: { effort },
+          system:        systemBlocks,
+          messages,
+        });
+        current.on('text', (t) => send({ preview: t }));
+        return current.finalMessage();
+      },
+      onRefusal: (message) => Object.assign(new Error('refusal'), { isRefusal: true, category: message.stop_details && message.stop_details.category }),
+    });
+    if (closed || res.writableEnded) return;
+    if (done.continuations || done.restarts) console.warn(`[Writing/draft] finished after continuations=${done.continuations} restarts=${done.restarts}`);
+    send({ draft: injectWithAttribution(done.text), complete: true });
+    res.write('data: [DONE]\n\n');
+    res.end();
+  } catch (err) {
+    if (err instanceof IncompleteStudyError) {
+      console.warn(`[Writing/draft] NOT COMPLETE — not delivered: reason="${err.reason}" continuations=${err.info.continuations} restarts=${err.info.restarts}`);
+    } else if (!closed) {
+      console.error('[Writing/draft]', err.isRefusal ? 'refusal — category: ' + err.category : (err.status || '') + ' ' + err.message);
+    }
+    send({ error: WRITING_NOT_FINISHED, incomplete: true });
+    if (!res.writableEnded) res.end();
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
 
 // ─── POST /api/writing/converse (streaming SSE) ───────────────────────────────
 // Live writing-conversation engine for the split-screen composer. Modeled on the
@@ -851,15 +948,13 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
   res.flushHeaders();
 
   const model  = 'claude-opus-5-5';   // all tiers
-  // Normal conversational replies get the smaller ceiling. Only a deliberate
-  // full-draft turn (runDraftIntoArticle sends fullDraft:true) gets the higher
-  // ceiling so a full teaching guide isn't cut off mid-sentence. Not keyed off
-  // tier — that would inflate ordinary Tier 3 chat replies. Opus 5.5 always
-  // thinks and thinking counts toward max_tokens, so both ceilings carry
-  // headroom above the old 1500/4000 output sizes.
-  const maxTokens = fullDraft ? 12000 : 6000;
+  // One ceiling for every turn (Opus 5.5 always thinks, and thinking counts
+  // toward max_tokens). A reply that still stops there is never delivered as
+  // finished (endStream); a full draft is continued instead (streamFullDraft).
+  const maxTokens = WRITING_MAX_TOKENS;
   const effort    = 'medium';
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  if (fullDraft) return streamFullDraft({ res, client, model, effort, systemBlocks, apiMessages });
   let closed = false;
 
   try {
@@ -872,6 +967,13 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
     });
 
     req.on('close', () => {
+      closed = true;
+      try { stream.abort(); } catch {}
+    });
+    // The member's connection closing before the end (left the page, network
+    // dropped) also stops the API call; what was sent never counts as finished.
+    res.on('close', () => {
+      if (res.writableEnded) return;
       closed = true;
       try { stream.abort(); } catch {}
     });
@@ -916,24 +1018,19 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
     // If nothing streamed, tell the client instead of ending on an empty [DONE].
     if (finalMsg.stop_reason === 'refusal') {
       console.error('[Writing/converse] refusal — category:', finalMsg.stop_details && finalMsg.stop_details.category);
-      if (!gotText && !closed && !res.writableEnded) {
-        res.write(`data: ${JSON.stringify({ error: "The companion couldn't respond. Please try again." })}\n\n`);
-        res.end();
-        return;
-      }
     }
 
     if (!closed && !res.writableEnded) {
-      flush(true);
-      if (usedNasb) res.write(`data: ${JSON.stringify({ text: NASB_ATTRIBUTION_MD })}\n\n`);
-      res.write('data: [DONE]\n\n');
-      res.end();
+      endStream(res, 'converse', finalMsg, () => {
+        flush(true);
+        if (usedNasb) res.write(`data: ${JSON.stringify({ text: NASB_ATTRIBUTION_MD })}\n\n`);
+      });
     }
   } catch (err) {
     if (!res.writableEnded) {
       if (!closed) {
         console.error('[Writing/converse] API error — status:', err.status, '| type:', err.error?.type, '| message:', err.message);
-        res.write(`data: ${JSON.stringify({ error: "The companion couldn't respond. Please try again." })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: WRITING_NOT_FINISHED, incomplete: true })}\n\n`);
       }
       res.end();
     }
@@ -946,7 +1043,7 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
 // Cloned from POST /api/writing/converse — identical SSE + marker-safe flush() +
 // injectVersesTracked + req.on('close')/abort + usedNasb/NASB_ATTRIBUTION_MD +
 // [DONE] + error handling. Differences: body is { draft, style, form }, a single
-// user turn (no conversation history), style-specific prompt, opus + 4000 tokens.
+// user turn (no conversation history), style-specific prompt.
 // Purely additive: /converse and /generate are untouched.
 router.post('/api/writing/restyle', requireAuth, async (req, res) => {
   if (memberGated(req)) return res.status(402).json({ success: false, error: 'member_feature', upgradeUrl: '/pricing' });
@@ -1004,13 +1101,20 @@ router.post('/api/writing/restyle', requireAuth, async (req, res) => {
   try {
     const stream = client.messages.stream({
       model,
-      max_tokens:    32000,           // drafts can be long, plus always-on thinking
+      max_tokens:    RESTYLE_MAX_TOKENS,   // a whole draft, plus always-on thinking
       output_config: { effort: 'medium' },
       system:        systemPrompt,
       messages:      apiMessages,
     });
 
     req.on('close', () => {
+      closed = true;
+      try { stream.abort(); } catch {}
+    });
+    // The member's connection closing before the end (left the page, network
+    // dropped) also stops the API call; what was sent never counts as finished.
+    res.on('close', () => {
+      if (res.writableEnded) return;
       closed = true;
       try { stream.abort(); } catch {}
     });
@@ -1049,24 +1153,19 @@ router.post('/api/writing/restyle', requireAuth, async (req, res) => {
     // If nothing streamed, tell the client instead of ending on an empty [DONE].
     if (finalMsg.stop_reason === 'refusal') {
       console.error('[Writing/restyle] refusal — category:', finalMsg.stop_details && finalMsg.stop_details.category);
-      if (!gotText && !closed && !res.writableEnded) {
-        res.write(`data: ${JSON.stringify({ error: 'Could not restyle this passage. Please try again.' })}\n\n`);
-        res.end();
-        return;
-      }
     }
 
     if (!closed && !res.writableEnded) {
-      flush(true);
-      if (usedNasb) res.write(`data: ${JSON.stringify({ text: NASB_ATTRIBUTION_MD })}\n\n`);
-      res.write('data: [DONE]\n\n');
-      res.end();
+      endStream(res, 'restyle', finalMsg, () => {
+        flush(true);
+        if (usedNasb) res.write(`data: ${JSON.stringify({ text: NASB_ATTRIBUTION_MD })}\n\n`);
+      });
     }
   } catch (err) {
     if (!res.writableEnded) {
       if (!closed) {
         console.error('[Writing/restyle] API error — status:', err.status, '| type:', err.error?.type, '| message:', err.message);
-        res.write(`data: ${JSON.stringify({ error: 'Could not restyle this passage. Please try again.' })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: WRITING_NOT_FINISHED, incomplete: true })}\n\n`);
       }
       res.end();
     }
@@ -1081,8 +1180,7 @@ router.post('/api/writing/restyle', requireAuth, async (req, res) => {
 // POST /api/writing/restyle almost verbatim: identical SSE + marker-safe
 // flush() + injectVersesTracked + req.on('close')/abort + [DONE] + error
 // handling. Differences: body is { selection, instruction, form } (no style
-// key — the instruction IS the directive), a single short user turn, and
-// max_tokens 1500 (a passage, not a full draft).
+// key — the instruction IS the directive) and a single short user turn.
 //
 // Deliberately DOES NOT append NASB_ATTRIBUTION_MD the way /restyle does: that
 // footer is meant for the END of a whole piece, and this response gets spliced
@@ -1150,13 +1248,20 @@ router.post('/api/writing/rewrite', requireAuth, async (req, res) => {
   try {
     const stream = client.messages.stream({
       model,
-      max_tokens:    6000,            // a single passage, plus always-on thinking
+      max_tokens:    WRITING_MAX_TOKENS,   // a single passage, plus always-on thinking
       output_config: { effort: 'low' },
       system:        systemPrompt,
       messages:      apiMessages,
     });
 
     req.on('close', () => {
+      closed = true;
+      try { stream.abort(); } catch {}
+    });
+    // The member's connection closing before the end (left the page, network
+    // dropped) also stops the API call; what was sent never counts as finished.
+    res.on('close', () => {
+      if (res.writableEnded) return;
       closed = true;
       try { stream.abort(); } catch {}
     });
@@ -1196,23 +1301,16 @@ router.post('/api/writing/rewrite', requireAuth, async (req, res) => {
     // If nothing streamed, tell the client instead of ending on an empty [DONE].
     if (finalMsg.stop_reason === 'refusal') {
       console.error('[Writing/rewrite] refusal — category:', finalMsg.stop_details && finalMsg.stop_details.category);
-      if (!gotText && !closed && !res.writableEnded) {
-        res.write(`data: ${JSON.stringify({ error: 'Could not revise this passage. Please try again.' })}\n\n`);
-        res.end();
-        return;
-      }
     }
 
     if (!closed && !res.writableEnded) {
-      flush(true);
-      res.write('data: [DONE]\n\n');
-      res.end();
+      endStream(res, 'rewrite', finalMsg, () => { flush(true); });
     }
   } catch (err) {
     if (!res.writableEnded) {
       if (!closed) {
         console.error('[Writing/rewrite] API error — status:', err.status, '| type:', err.error?.type, '| message:', err.message);
-        res.write(`data: ${JSON.stringify({ error: 'Could not revise this passage. Please try again.' })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: WRITING_NOT_FINISHED, incomplete: true })}\n\n`);
       }
       res.end();
     }

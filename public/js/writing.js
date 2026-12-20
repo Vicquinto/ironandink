@@ -790,8 +790,10 @@
       updateWordCount();
       showState('editor');
     } catch (err) {
+      // Never cut off: the server sends a draft only when it is finished
+      // (continued if it hit the limit); anything else is this one message.
       showState('main');
-      showToast('Error: ' + err.message, true);
+      showToast(NOT_FINISHED_MSG, true);
     }
   }
 
@@ -1065,6 +1067,7 @@
       '<div class="msg-content">' + esc(text) + '</div>';
     conversationMessages.appendChild(div);
     conversationMessages.scrollTop = conversationMessages.scrollHeight;
+    return div;
   }
 
   // Mirror of Dialogue's setGenerating for the conversation controls.
@@ -1098,11 +1101,20 @@
    // is swallowed. Returns the full accumulated text. The server has already
    // resolved every {{verse:...}} marker into verified text before it streams,
    // so `fullText` is always clean — no raw markers can arrive here.
-  async function pumpSSE(response, onText) {
+  //
+  // Never cut off: the text only counts when the server confirms it finished
+  // ({complete:true}, then [DONE]). An error event, a stream that ends without
+  // that confirmation (cut off, failed, or a dropped connection) throws
+  // notFinishedError() — callers then add, apply and save nothing. A Stop by
+  // the member still surfaces as the fetch's AbortError.
+  // opts (full draft only): onPreview(piece), onPreviewReset(text), onDraft(text).
+  async function pumpSSE(response, onText, opts) {
+    opts = opts || {};
     var reader   = response.body.getReader();
     var decoder  = new TextDecoder();
     var buffer   = '';
     var fullText = '';
+    var complete = false, done = false;
 
     while (true) {
       var chunk = await reader.read();
@@ -1117,13 +1129,19 @@
         for (var j = 0; j < lines.length; j++) {
           if (!lines[j].startsWith('data: ')) continue;
           var data = lines[j].slice(6);
-          if (data === '[DONE]') break;
+          if (data === '[DONE]') { done = true; break; }
           try {
             var parsed = JSON.parse(data);
-            if (parsed.error) throw new Error(parsed.error);
+            if (parsed.error) throw notFinishedError();
             if (parsed.text) {
               fullText += parsed.text;
               if (onText) onText(fullText);
+            }
+            if (typeof parsed.previewReset === 'string' && opts.onPreviewReset) opts.onPreviewReset(parsed.previewReset);
+            if (parsed.preview && opts.onPreview) opts.onPreview(parsed.preview);
+            if (parsed.complete) {
+              complete = true;
+              if (typeof parsed.draft === 'string' && opts.onDraft) opts.onDraft(parsed.draft);
             }
           } catch (e) {
             if (!(e instanceof SyntaxError)) throw e;
@@ -1131,7 +1149,15 @@
         }
       }
     }
+    if (!complete || !done) throw notFinishedError();
     return fullText;
+  }
+
+  var NOT_FINISHED_MSG = "We couldn't finish this. Please try again.";
+  function notFinishedError() {
+    var e = new Error(NOT_FINISHED_MSG);
+    e.notFinished = true;
+    return e;
   }
 
   async function streamWritingExchange(isOpening) {
@@ -1165,7 +1191,7 @@
         signal: writingAbortController.signal,
       });
 
-      if (!response.ok) throw new Error('Server error ' + response.status);
+      if (!response.ok) throw notFinishedError();
 
       msgEl = createCompanionMsg();
 
@@ -1235,37 +1261,32 @@
     }
   }
 
+  // Never cut off: the draft arrives in a "Drafting…" preview, and the article
+  // is replaced (and saved) only when the server confirms the whole draft is
+  // finished. Stopped, cut off, failed or a dropped connection: the article
+  // stays exactly as it was and nothing is saved.
   async function runDraftIntoArticle() {
     setConverseGenerating(true);
     if (conversationDraftBtn) conversationDraftBtn.disabled = true;
-    // Read the board BEFORE it is cleared below, so the companion drafts with
-    // sight of what the writer already has (sent as its own field, not history).
+    // The companion drafts with sight of what the writer already has (sent as
+    // its own field, not history).
     var articleContent = boardText();
     var articleTitle   = editorTitle.value;
-    pushContentUndo('draft-in');        // capture whatever was there before the replace
     dismissRewriteToolbar();
     closeFindBar(false);
-    clearBoard('silent');               // Tier 3 = "write me the whole thing" → replace
-    // Read-only while the draft streams in: every chunk re-renders the whole
-    // board, so typing (or Ctrl+Z) mid-stream would be clobbered or corrupt.
+    // Read-only while drafting, so the board the draft replaces is the board the
+    // member confirmed replacing (and the undo snapshot below is exact).
     quill.disable();
     writingAbortController = new AbortController();
-
-    // Chunks are rendered at most every DRAFT_RENDER_MS (the whole draft is
-    // re-converted each time), plus once at the end with the final text.
-    var DRAFT_RENDER_MS = 120;
-    var latestDraft     = '';
-    var lastDraftRender = 0;
-    function renderDraft(text) {
-      setBoard(textToDelta(text), 'silent');
-      lastDraftRender = Date.now();
-      if (writingEditorPane) writingEditorPane.scrollTop = writingEditorPane.scrollHeight;
-    }
+    var preview = openDraftPreview(function () {
+      if (writingAbortController) writingAbortController.abort();
+    });
 
     var draftForm   = selectedForm || 'article';
     var instruction = 'Please write the full, complete draft now — the entire ' + draftForm +
       ' — using everything we have discussed. Return the finished prose only, ready to read.';
     var messages    = conversationHistory.concat([{ role: 'user', content: instruction }]);
+    var finished    = null;
 
     try {
       var response = await fetch('/api/writing/converse', {
@@ -1276,38 +1297,78 @@
           tier:      selectedTier,
           form:      selectedForm,
           isOpening: false,
-          fullDraft: true,   // this is a deliberate full-draft turn → raise the server token cap
+          fullDraft: true,   // finished-or-nothing full draft (server: streamFullDraft)
           articleContent: articleContent,
           articleTitle:   articleTitle,
         }),
         signal: writingAbortController.signal,
       });
 
-      if (!response.ok) throw new Error('Server error ' + response.status);
+      if (!response.ok) throw notFinishedError();
 
-      var fullText = await pumpSSE(response, function (full) {
-        latestDraft = full;   // stream progressively into the article
-        if (Date.now() - lastDraftRender >= DRAFT_RENDER_MS) renderDraft(full);
+      await pumpSSE(response, null, {
+        onPreviewReset: preview.reset,
+        onPreview:      preview.append,
+        onDraft:        function (text) { finished = text; },
       });
-      latestDraft = fullText;
-      renderDraft(fullText);
+      if (!finished || !finished.trim()) throw notFinishedError();
 
+      // Confirmed complete: only now does the article change.
+      preview.close();
+      quill.enable();
+      pushContentUndo('draft-in');        // the board as it was, for one-step undo
+      setBoard(textToDelta(finished), 'silent');
+      if (writingEditorPane) writingEditorPane.scrollTop = 0;
       if (!editorTitle.value.trim()) {
-        editorTitle.value = extractTitleFromContent(fullText, '');
+        editorTitle.value = extractTitleFromContent(finished, '');
       }
       updateWordCount();
       showToast('Draft written into the article. You can undo this once.');
-      autoSaveDraft();   // preserve the drafted-in article content silently
+      autoSaveDraft();   // the finished draft, and only a finished one, is saved
     } catch (err) {
-      // Stopped or failed mid-stream: keep whatever arrived (as before), fully
-      // rendered — the last throttled chunk may be behind.
-      if (latestDraft) renderDraft(latestDraft);
-      if (err.name !== 'AbortError') showToast('Error: ' + err.message, true);
+      if (err.name === 'AbortError') showToast('Stopped. Your article is unchanged.');
+      else showToast(NOT_FINISHED_MSG, true);
     } finally {
+      preview.close();
       quill.enable();
       setConverseGenerating(false);
       if (conversationDraftBtn) conversationDraftBtn.disabled = false;
     }
+  }
+
+  // The "Drafting…" preview: read-only text in an overlay over the editor, with
+  // its own Stop. Verse markers show as their reference until the finished
+  // draft (with the verse text inserted) is written into the article.
+  function openDraftPreview(onStop) {
+    var text = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'draft-preview-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-label', 'Drafting');
+    wrap.innerHTML =
+      '<div class="draft-preview-panel">' +
+        '<div class="draft-preview-head">' +
+          '<span class="draft-preview-title">Drafting…</span>' +
+          '<button type="button" class="btn-warm draft-preview-stop">Stop</button>' +
+        '</div>' +
+        '<p class="draft-preview-note">Your article changes only when the draft is finished.</p>' +
+        '<div class="draft-preview-body" aria-live="polite"></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var body = wrap.querySelector('.draft-preview-body');
+    wrap.querySelector('.draft-preview-stop').addEventListener('click', function () { if (onStop) onStop(); });
+    var pending = false;
+    function render() {
+      pending = false;
+      body.textContent = text.replace(/\{\{\s*verse\s*:\s*([^}]*)\}\}/gi, '[$1]');
+      body.scrollTop = body.scrollHeight;
+    }
+    function schedule() { if (!pending) { pending = true; setTimeout(render, 120); } }
+    return {
+      append: function (piece) { text += piece; schedule(); },
+      reset:  function (t) { text = t || ''; schedule(); },
+      close:  function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); },
+    };
   }
 
   // Reset the conversation pane to its inert placeholder + hide Tier 3 action.
@@ -1381,9 +1442,7 @@
         conversationHistory.push({ role: 'assistant', content: greeting });
       }
     } catch (err) {
-      if (err.name !== 'AbortError') {
-        showToast('The companion could not be reached. You can still write on the right.', true);
-      }
+      if (err.name !== 'AbortError') showToast(NOT_FINISHED_MSG, true);
     } finally {
       setConverseGenerating(false);
     }
@@ -1395,7 +1454,7 @@
     var text = conversationInput.value.trim();
     if (!text) { conversationInput.focus(); return; }
 
-    addConversationUserMessage(text);
+    var userBubble = addConversationUserMessage(text);
     conversationHistory.push({ role: 'user', content: text });
     conversationInput.value = '';
 
@@ -1412,7 +1471,13 @@
       if (err.name === 'AbortError') {
         conversationHistory.pop();   // drop the unanswered user turn, quietly
       } else {
-        showToast('Error: ' + err.message, true);
+        // Not finished: nothing is added or saved. The member's message goes
+        // back into the box, ready to send again (and leaves the history and
+        // the chat, so a retry is not doubled).
+        conversationHistory.pop();
+        if (userBubble && userBubble.parentNode) userBubble.parentNode.removeChild(userBubble);
+        if (!conversationInput.value.trim()) conversationInput.value = text;
+        showToast(NOT_FINISHED_MSG, true);
       }
     } finally {
       setConverseGenerating(false);
@@ -1546,7 +1611,7 @@
         body:    JSON.stringify({ draft: draft, style: style, form: selectedForm }),
         signal:  restyleAbortController.signal,
       });
-      if (!response.ok) throw new Error('Server error ' + response.status);
+      if (!response.ok) throw notFinishedError();
 
       restylePreviewText = await pumpSSE(response, function (full) {
         restylePreviewText = full;
@@ -1561,8 +1626,8 @@
       if (restyleAcceptBtn) restyleAcceptBtn.disabled = false;   // ready to accept
     } catch (err) {
       isRestyling = false;
-      closeRestyleOverlay();                 // abort (Stop) or error → draft untouched
-      if (err.name !== 'AbortError') showToast('Error: ' + err.message, true);
+      closeRestyleOverlay();                 // Stop, or not finished → draft untouched
+      if (err.name !== 'AbortError') showToast(NOT_FINISHED_MSG, true);
     } finally {
       restyleAbortController = null;
     }
@@ -2008,7 +2073,7 @@
         body:    JSON.stringify({ selection: passage, instruction: instruction, form: selectedForm }),
         signal:  rewriteAbortController.signal,
       });
-      if (!response.ok) throw new Error('Server error ' + response.status);
+      if (!response.ok) throw notFinishedError();
 
       var revised = await pumpSSE(response, function () {
         if (rewriteStatus) rewriteStatus.textContent = 'Revising…';
@@ -2044,7 +2109,9 @@
       hideRewriteToolbar();
       showToast('Revised. You can undo this once.');
     } catch (err) {
-      if (err.name !== 'AbortError') showToast('Error: ' + err.message, true);
+      // Stopped or not finished: nothing is spliced or saved; the passage, its
+      // stored range and the instruction stay, ready to try again.
+      if (err.name !== 'AbortError') showToast(err.notFinished ? NOT_FINISHED_MSG : 'Error: ' + err.message, true);
     } finally {
       isRewriting = false;
       rewriteAbortController = null;

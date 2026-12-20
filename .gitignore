@@ -66,3 +66,9 @@ test-output/
 # Daily NASB refresh: last run record and run lock (lib/nasb-refresh.js)
 data/nasb-refresh-state.json
 data/nasb-refresh-state.lock
+
+# Live server data and backups that must never be committed (rooms.json is
+# created by routes/rooms.js at run time; backups are made by hand on the server)
+data/rooms.json
+data/*.backup*
+data/nasb-cache.json.backup-*
