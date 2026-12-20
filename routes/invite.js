@@ -133,7 +133,7 @@ router.get('/invite-request', (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Iron &amp; Ink — Request an Invitation</title>
+  <title>Iron &amp; Ink — Create Your Free Account</title>
   ${publicStyles()}
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <style>
@@ -207,7 +207,7 @@ router.get('/invite-request', (req, res) => {
   <div class="pub-container">
     <div class="pub-header">
       <img src="/images/brand.jpg" alt="Iron & Ink — Iron sharpens iron, Proverbs 27:17" class="pub-brand">
-      <p class="pub-subtitle">Request an Invitation</p>
+      <p class="pub-subtitle">Create Your Free Account</p>
     </div>
     <div class="pub-card">
       <div class="error-msg" id="errMsg"></div>
@@ -295,11 +295,10 @@ router.get('/invite-request', (req, res) => {
         html = '<p class="doctrine-intro">' +
           'Iron &amp; Ink Theology is a confessionally Reformed Bible study and community platform, ' +
           'built on the historic doctrines of grace (often summarized as TULIP) and a high view of ' +
-          'Scripture’s authority. Before requesting access, please respond honestly to the ' +
+          'Scripture’s authority. Before you create your account, please respond honestly to the ' +
           'following six statements. There are no wrong answers if you’re still studying or ' +
-          'undecided — “Maybe” is a welcome response. This is simply to make sure ' +
-          'you understand what kind of community you’re joining, and that it will be a good ' +
-          'fit for you.' +
+          'undecided — “Maybe” is a welcome response. This is simply so you know what ' +
+          'Iron &amp; Ink teaches before you begin.' +
         '</p>' +
         '<div class="step-nav"><span></span><button class="btn-pub" id="nextBtn" type="button">Begin</button></div>';
 

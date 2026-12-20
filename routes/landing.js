@@ -18,7 +18,7 @@ router.get('/', (req, res) => {
     /* Landing page layout — no sidebar */
     body { font-family: 'EB Garamond', Georgia, serif; }
 
-    /* The hero's primary button is a same-page jump to #features, so ease it. */
+    /* "See how it works" is a same-page jump to #features, so ease it. */
     html { scroll-behavior: smooth; }
 
     .landing-wrap {
@@ -115,6 +115,21 @@ router.get('/', (req, res) => {
       color: #E8D9B8;
     }
 
+    /* Hero call to action: the main button on its own row, the two secondary
+       buttons side by side beneath it. */
+    .hero-buttons.hero-cta {
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .hero-secondary-row {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
     /* Understated scroll affordance — a hairline chevron under the buttons so
        the full-height hero visibly signals there is more below. Muted by
        default, and it drifts just far enough to read as an invitation. */
@@ -152,6 +167,24 @@ router.get('/', (req, res) => {
       }
 
       .hero-scroll-cue { margin-top: 20px; }
+
+      /* The extra button row costs height; take it back from the gap above the
+         buttons. On phones the main button and the secondary row share one
+         width, so the three buttons line up as a block. */
+      .hero-description { margin-bottom: 28px; }
+
+      .hero-buttons.hero-cta { align-items: stretch; width: 100%; max-width: 340px; margin: 0 auto; }
+
+      .hero-cta .btn-hero-primary { text-align: center; padding-left: 16px; padding-right: 16px; }
+
+      .hero-secondary-row { flex-wrap: nowrap; }
+
+      .hero-secondary-row .btn-hero-secondary {
+        flex: 1;
+        text-align: center;
+        padding: 12px 10px;
+        white-space: nowrap;
+      }
     }
 
     /* ── Features — illuminated manuscript ── */
@@ -289,7 +322,7 @@ router.get('/', (req, res) => {
       }
     }
 
-    /* Invite-only note — a second parchment panel resting on the same leather.
+    /* Joining note — a second parchment panel resting on the same leather.
        Reuses .features-inner / .feature-entry / .feature-title / .feature-desc
        wholesale, and .hero-buttons + .btn-hero-primary for the repeated CTA (the
        flex row is what lets the button's vertical padding sit correctly, as in
@@ -310,6 +343,7 @@ router.get('/', (req, res) => {
     @media (max-width: 420px) {
       .invite-cta .btn-hero-primary {
         flex: 1;
+        text-align: center;
         padding-left: 16px;
         padding-right: 16px;
       }
@@ -319,10 +353,17 @@ router.get('/', (req, res) => {
        padding (the 163px label needs 195px with its own padding, against 176px of
        content). Trim this panel's inset the rest of the way; the three feature
        cards are text-only and wrap fine, so they keep their original padding. */
+    /* "Create Your Free Account" is wider than the old label (about 186px), so
+       the inset and the button's own padding come down further here. */
     @media (max-width: 360px) {
       .features-inner.invite-panel {
-        padding-left: 32px;
-        padding-right: 32px;
+        padding-left: 24px;
+        padding-right: 24px;
+      }
+
+      .invite-cta .btn-hero-primary {
+        padding-left: 10px;
+        padding-right: 10px;
       }
     }
 
@@ -346,11 +387,14 @@ router.get('/', (req, res) => {
       <p class="hero-description">
         A confessionally Reformed platform where you study Scripture deeply,
         defend what you believe against the hardest objections, and grow
-        alongside others who hold the same confession.
+        alongside others who want to know God as He has revealed Himself in Scripture.
       </p>
-      <div class="hero-buttons">
-        <a href="#features" class="btn-hero-primary">See how it works</a>
-        <a href="/login" class="btn-hero-secondary">Sign In</a>
+      <div class="hero-buttons hero-cta">
+        <a href="/invite-request" class="btn-hero-primary">Create Your Free Account</a>
+        <div class="hero-secondary-row">
+          <a href="#features" class="btn-hero-secondary">See how it works</a>
+          <a href="/login" class="btn-hero-secondary">Sign In</a>
+        </div>
       </div>
       <a href="#features" class="hero-scroll-cue" aria-label="Scroll down to see more">
         <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true" focusable="false">
@@ -383,7 +427,7 @@ router.get('/', (req, res) => {
           <div class="feature-title">Writing</div>
           <p class="feature-desc">
             Write a theological article, sermon, or letter in your own voice.
-            Answer five questions and the scaffold builds itself around your theology.
+            Write it yourself, work through it with help, or start from a full draft.
           </p>
         </div>
       </div>
@@ -425,17 +469,14 @@ router.get('/', (req, res) => {
 
       <div class="features-inner invite-panel">
         <div class="feature-entry">
-          <div class="feature-title">Invite-only, by conviction</div>
+          <div class="feature-title">Reformed by conviction. Open to all.</div>
           <p class="feature-desc">
-            Iron &amp; Ink is invite-only — not for scarcity, but as a doctrinal front
-            door. Every prospective member answers a short questionnaire before joining,
-            so the community shares a common confession and a common starting point.
-            Whether you've held the doctrines of grace for decades or you're working
-            through them now, you'll spend your time going deeper, not re-litigating
-            the basics.
+            Iron &amp; Ink teaches from a Reformed position, and we're plain about that.
+            You don't have to agree to study here. Answer six short questions with no
+            wrong answers, and we'll email your link right away.
           </p>
           <div class="hero-buttons invite-cta">
-            <a href="/invite-request" class="btn-hero-primary">Request an Invitation</a>
+            <a href="/invite-request" class="btn-hero-primary">Create Your Free Account</a>
           </div>
         </div>
       </div>
