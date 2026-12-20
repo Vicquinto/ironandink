@@ -2,11 +2,12 @@
 // Standalone public page, same pattern as routes/copyright.js. Public (no auth).
 // Section 3 cross-links to the "Where We Stand on AI" tab (/what-we-believe#ai).
 //
-// NOTE: bracketed placeholders ([OREG Studios, LLC], [date]) are left verbatim
-// for a later one-pass fill. The mailing address is the current temporary one.
+// The operator's name comes from lib/operator.js (no placeholders remain). The
+// mailing address is the current temporary one.
 
 const express = require('express');
 const router  = express.Router();
+const { operatorHtml } = require('../lib/operator');
 
 router.get('/privacy', (req, res) => {
   res.send(`<!DOCTYPE html>
@@ -44,7 +45,7 @@ router.get('/privacy', (req, res) => {
     <div class="copy-card">
       <div class="copy-site-name">Iron &amp; Ink</div>
       <h1 class="copy-page-title">Privacy Policy</h1>
-      <p class="copy-effective">Effective December 20, 2026 &middot; Operated by [OREG Studios, LLC]</p>
+      <p class="copy-effective">Effective December 20, 2026 &middot; Operated by ${operatorHtml()}</p>
 
       <p class="copy-body">
         Your trust matters to us, and so does your privacy. This policy explains what we collect, how we
@@ -53,8 +54,9 @@ router.get('/privacy', (req, res) => {
 
       <p class="copy-body"><strong>1. Information we collect.</strong></p>
       <ul class="copy-list">
-        <li><strong>Account information</strong> &mdash; your name, email address, and password (stored
-        only in encrypted, hashed form; we never see your actual password).</li>
+        <li><strong>Account information</strong> &mdash; your name, email address, password (stored
+        only in encrypted, hashed form; we never see your actual password), and the date and time you
+        agreed to our Terms and Privacy Policy.</li>
         <li><strong>Your questionnaire responses</strong> &mdash; the reason you shared for joining and your
         answers to the doctrinal questionnaire.</li>
         <li><strong>Content you create</strong> &mdash; the studies, dialogues, writing, notes, community

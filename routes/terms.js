@@ -2,12 +2,12 @@
 // Standalone public page, same pattern as routes/copyright.js. Public (no auth).
 // Cross-links: §5 & §10 -> /cancellation-refund ; §6 -> /what-we-believe#ai.
 //
-// NOTE: bracketed placeholders ([OREG Studios, LLC], [governing-law state],
-// [date]) are left verbatim for a later one-pass fill. The mailing address is the
-// current temporary one.
+// The operator's name comes from lib/operator.js (no placeholders remain). The
+// mailing address is the current temporary one.
 
 const express = require('express');
 const router  = express.Router();
+const { operatorHtml } = require('../lib/operator');
 
 router.get('/terms', (req, res) => {
   res.send(`<!DOCTYPE html>
@@ -46,7 +46,7 @@ router.get('/terms', (req, res) => {
 
       <div class="copy-section-heading">1. Who we are and what these Terms cover</div>
       <p class="copy-body">
-        Iron &amp; Ink is a Reformed Bible study platform, open to anyone 18 or older, operated by [OREG Studios, LLC]
+        Iron &amp; Ink is a Reformed Bible study platform, open to anyone 18 or older, operated by ${operatorHtml()}
         (&ldquo;we,&rdquo; &ldquo;us,&rdquo; &ldquo;our&rdquo;). These Terms of Service (&ldquo;Terms&rdquo;)
         govern your access to and use of the Iron &amp; Ink website, studies, Live Rooms, and related
         services (together, the &ldquo;Service&rdquo;). By completing our questionnaire, creating an account, or
@@ -157,7 +157,7 @@ router.get('/terms', (req, res) => {
 
       <div class="copy-section-heading">12. Limitation of liability</div>
       <p class="copy-body">
-        To the fullest extent permitted by law, [OREG Studios, LLC] and the people who work on Iron &amp; Ink
+        To the fullest extent permitted by law, ${operatorHtml()} and the people who work on Iron &amp; Ink
         will not be liable for any indirect, incidental, special, consequential, or punitive damages, or for
         any loss of data, goodwill, or profits, arising out of or relating to your use of the Service. Our
         total liability for any claim relating to the Service will not exceed the greater of the amount you
@@ -167,7 +167,7 @@ router.get('/terms', (req, res) => {
 
       <div class="copy-section-heading">13. Indemnification</div>
       <p class="copy-body">
-        You agree to defend and hold harmless [OREG Studios, LLC] from claims and expenses arising out of
+        You agree to defend and hold harmless ${operatorHtml()} from claims and expenses arising out of
         your misuse of the Service or your violation of these Terms, to the extent permitted by law.
       </p>
 
@@ -180,8 +180,8 @@ router.get('/terms', (req, res) => {
 
       <div class="copy-section-heading">15. Governing law</div>
       <p class="copy-body">
-        These Terms are governed by the laws of the State of [governing-law state], without regard to its
-        conflict-of-laws rules. You agree that the state and federal courts located in [governing-law state]
+        These Terms are governed by the laws of the State of Montana, without regard to its
+        conflict-of-laws rules. You agree that the state and federal courts located in Montana
         will have jurisdiction over any dispute that is not otherwise resolved.
       </p>
 
