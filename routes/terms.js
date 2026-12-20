@@ -42,23 +42,24 @@ router.get('/terms', (req, res) => {
     <div class="copy-card">
       <div class="copy-site-name">Iron &amp; Ink</div>
       <h1 class="copy-page-title">Terms of Service</h1>
-      <p class="copy-effective">Last updated: December 19, 2026</p>
+      <p class="copy-effective">Last updated: December 20, 2026</p>
 
       <div class="copy-section-heading">1. Who we are and what these Terms cover</div>
       <p class="copy-body">
-        Iron &amp; Ink is an invite-only platform for Reformed Bible study, operated by [OREG Studios, LLC]
+        Iron &amp; Ink is a Reformed Bible study platform, open to anyone 18 or older, operated by [OREG Studios, LLC]
         (&ldquo;we,&rdquo; &ldquo;us,&rdquo; &ldquo;our&rdquo;). These Terms of Service (&ldquo;Terms&rdquo;)
         govern your access to and use of the Iron &amp; Ink website, studies, Live Rooms, and related
-        services (together, the &ldquo;Service&rdquo;). By requesting an invitation, creating an account, or
+        services (together, the &ldquo;Service&rdquo;). By completing our questionnaire, creating an account, or
         using the Service, you agree to these Terms. If you do not agree, please do not use the Service.
       </p>
 
-      <div class="copy-section-heading">2. Eligibility and the invitation gate</div>
+      <div class="copy-section-heading">2. Eligibility and joining</div>
       <p class="copy-body">
-        Iron &amp; Ink is not open to the general public. Access is by invitation, and invitations are
-        extended after you complete our request process, which includes questions about your reason for
-        joining and your agreement with the doctrinal commitments the Service is built around. We may grant,
-        decline, or revoke access at our discretion, including where we believe an account is being used in
+        Anyone 18 or older may create an account. Before you do, you answer a short questionnaire about the
+        doctrinal commitments the Service teaches from; there are no wrong answers, and your account link is
+        emailed right away. In community areas, members may not use the Service to campaign against the
+        doctrinal commitments it teaches from. Honest questions are welcome. We may decline, suspend, or
+        revoke access at our discretion, including where we believe an account is being used in
         a way inconsistent with the purpose and doctrinal character of the community. You must be at least
         18 years old to create an account. Iron &amp; Ink is written for adults. Reading levels describe how
         studies are worded, not the age of our members.
@@ -68,7 +69,7 @@ router.get('/terms', (req, res) => {
       <p class="copy-body">
         You are responsible for keeping your account credentials secure and for activity that occurs under
         your account. Please notify us promptly if you believe your account has been accessed without your
-        permission. You agree to provide accurate information when you request an invitation and when you
+        permission. You agree to provide accurate information when you answer the questionnaire and when you
         register.
       </p>
 
@@ -76,7 +77,7 @@ router.get('/terms', (req, res) => {
       <p class="copy-body">
         Iron &amp; Ink exists to build up believers in the study of God&rsquo;s Word. You agree not to use
         the Service to harass, threaten, or abuse others; to misrepresent your identity or your reason for
-        joining; to share your account or invitation with people it was not issued to; to disrupt Live Rooms
+        joining; to share your account or account link with anyone else; to disrupt Live Rooms
         or other members&rsquo; use of the Service; to scrape, copy, or redistribute studies or other
         content at scale; or to use the Service for any unlawful purpose. We may suspend or remove access
         for conduct that violates this section.

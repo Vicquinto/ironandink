@@ -504,7 +504,7 @@ router.post('/api/admin/invite/send', requireAuth, requireAdmin, async (req, res
 
   let inviteUrl;
   try {
-    ({ inviteUrl } = await createAndSendInvite(email, name));
+    ({ inviteUrl } = await createAndSendInvite(email, name, { source: 'admin' }));
   } catch (err) {
     console.error('[admin/invite/send] createAndSendInvite failed:', err.message);
     return res.status(500).json({ success: false, error: 'Invite not sent: ' + err.message });
@@ -530,7 +530,7 @@ router.post('/api/admin/invite-requests/:id/invite', requireAuth, requireAdmin, 
   const record   = requests[idx];
   let inviteUrl;
   try {
-    ({ inviteUrl } = await createAndSendInvite(record.email, record.name));
+    ({ inviteUrl } = await createAndSendInvite(record.email, record.name, { source: 'questionnaire' }));
   } catch (err) {
     console.error('[admin/invite-requests/invite] createAndSendInvite failed:', err.message);
     return res.status(500).json({ success: false, error: 'Invite not sent: ' + err.message });

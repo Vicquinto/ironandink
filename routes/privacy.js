@@ -44,7 +44,7 @@ router.get('/privacy', (req, res) => {
     <div class="copy-card">
       <div class="copy-site-name">Iron &amp; Ink</div>
       <h1 class="copy-page-title">Privacy Policy</h1>
-      <p class="copy-effective">Effective December 19, 2026 &middot; Operated by [OREG Studios, LLC]</p>
+      <p class="copy-effective">Effective December 20, 2026 &middot; Operated by [OREG Studios, LLC]</p>
 
       <p class="copy-body">
         Your trust matters to us, and so does your privacy. This policy explains what we collect, how we
@@ -55,7 +55,7 @@ router.get('/privacy', (req, res) => {
       <ul class="copy-list">
         <li><strong>Account information</strong> &mdash; your name, email address, and password (stored
         only in encrypted, hashed form; we never see your actual password).</li>
-        <li><strong>Your invitation responses</strong> &mdash; the reason you shared for joining and your
+        <li><strong>Your questionnaire responses</strong> &mdash; the reason you shared for joining and your
         answers to the doctrinal questionnaire.</li>
         <li><strong>Content you create</strong> &mdash; the studies, dialogues, writing, notes, community
         posts, and live-room activity you generate on the platform.</li>
@@ -69,7 +69,7 @@ router.get('/privacy', (req, res) => {
 
       <p class="copy-body">
         <strong>2. How we use your information.</strong> To operate and provide the service; sign you in
-        securely; generate your studies and other content; send you necessary emails (invitations, account
+        securely; generate your studies and other content; send you necessary emails (account links, account
         and billing notices); understand and improve how the platform is used; process payments; and
         protect the community and enforce our terms.
       </p>

@@ -212,7 +212,7 @@ router.get('/invite-request', (req, res) => {
     <div class="pub-card">
       <div class="error-msg" id="errMsg"></div>
       <div id="successBox" style="display:none;" class="success-box">
-        Your invitation is on its way &mdash; check your email for the link to create your account.
+        Your account link is on its way &mdash; check your email for the link to create your account.
         It can take a minute, so please check your spam folder if you don&rsquo;t see it.
         The link is valid for 48 hours.
       </div>
@@ -322,11 +322,10 @@ router.get('/invite-request', (req, res) => {
       } else if (currentStep === 7) {
         // Closing / framework agreement
         html = '<div class="doctrine-closing">' +
-          'Iron &amp; Ink is meant to be a safe, doctrinally settled space for Reformed believers to ' +
-          'study, write, and discuss together. We ask that members engage from within this framework ' +
-          'rather than using the community as a venue to debate or challenge these core convictions. ' +
-          'If after reading these statements this sounds like a community you’d value being ' +
-          'part of, we’d love to have you.' +
+          'These are the convictions Iron &amp; Ink teaches from. You don’t have to hold all of ' +
+          'them to study here, and you’re welcome to learn at your own pace. We ask one thing: ' +
+          'in the community areas, please don’t use the space to campaign against these ' +
+          'convictions. Honest questions are always welcome.' +
         '</div>' +
         '<div class="step-nav">' +
           '<button class="btn-back" id="backBtn" type="button">← Back</button>' +
@@ -336,7 +335,7 @@ router.get('/invite-request', (req, res) => {
       } else if (currentStep === 8) {
         // Final question — "Yes" advances to the identity screen
         html = '<label class="form-label">Final Question</label>' +
-          '<p class="doctrine-question">Do you wish to join the Reformed Christian Iron &amp; Ink community?</p>' +
+          '<p class="doctrine-question">Would you like to create your free account?</p>' +
           '<div class="doctrine-choices" id="finalChoices">' +
             '<label class="doctrine-btn" data-value="Yes"><input type="radio" name="wish_choice" value="Yes"> Yes</label>' +
             '<label class="doctrine-btn" data-value="No"><input type="radio" name="wish_choice" value="No"> No</label>' +
@@ -369,7 +368,7 @@ router.get('/invite-request', (req, res) => {
         '</div>' +
         '<div class="step-nav">' +
           '<button class="btn-back" id="backBtn" type="button">← Back</button>' +
-          '<button class="btn-pub"  id="submitBtn" type="button">Submit Request</button>' +
+          '<button class="btn-pub"  id="submitBtn" type="button">Email My Link</button>' +
         '</div>';
       }
 
@@ -489,12 +488,12 @@ router.get('/invite-request', (req, res) => {
         } else {
           showErr(data.error || 'Submission failed.');
           btn.disabled    = false;
-          btn.textContent = 'Submit Request';
+          btn.textContent = 'Email My Link';
         }
       } catch (err) {
         showErr('Error: ' + err.message);
         btn.disabled    = false;
-        btn.textContent = 'Submit Request';
+        btn.textContent = 'Email My Link';
       }
     }
 
@@ -545,7 +544,7 @@ router.post('/api/invite-request', async (req, res) => {
   if (findActiveInvite(normEmail)) {
     return res.json({
       success: false,
-      error:   'Your invitation was already sent — the link is valid for 48 hours, so please check your email (including spam).',
+      error:   'Your account link was already sent — the link is valid for 48 hours, so please check your email (including spam).',
     });
   }
 
@@ -572,7 +571,7 @@ router.post('/api/invite-request', async (req, res) => {
   // ── Auto-invite: create the invite record + email the link to the applicant ─
   let emailSent = false;
   try {
-    ({ emailSent } = await createAndSendInvite(record.email, record.name));
+    ({ emailSent } = await createAndSendInvite(record.email, record.name, { source: 'questionnaire' }));
   } catch (err) {
     console.error('[invite-request] createAndSendInvite failed:', err.message);
     emailSent = false;
@@ -598,7 +597,7 @@ router.post('/api/invite-request', async (req, res) => {
       .catch(err => console.error('[newMemberNotify] unexpected:', err.message));
     return res.json({
       success: false,
-      error:   `Something went wrong sending your invitation. Please contact ${ADMIN_NOTIFY_EMAIL} and we’ll get you set up.`,
+      error:   `Something went wrong sending your account link. Please contact ${ADMIN_NOTIFY_EMAIL} and we’ll get you set up.`,
     });
   }
 
@@ -625,7 +624,7 @@ router.get('/register', (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Iron &amp; Ink — Invalid Invitation</title>
+  <title>Iron &amp; Ink — Link Expired</title>
   ${publicStyles()}
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head>
@@ -636,8 +635,8 @@ router.get('/register', (req, res) => {
     </div>
     <div class="pub-card">
       <p style="color:var(--dark-cream); line-height:1.7; text-align:center;">
-        This invitation link is invalid or has expired.<br>
-        Please <a href="/invite-request" style="color:var(--accent);">request a new invitation</a>.
+        This account link is invalid or has expired.<br>
+        Please <a href="/invite-request" style="color:var(--accent);">answer the questionnaire again</a> to get a new one.
       </p>
     </div>
     <p class="pub-footer"><a href="/">&#8592; Back to home</a></p>
@@ -704,6 +703,12 @@ router.get('/register', (req, res) => {
             <option value="Other Protestant">Other Protestant</option>
           </select>
         </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label for="agreeTerms" style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; font-size:0.9rem; line-height:1.55; color:var(--dark-cream);">
+            <input type="checkbox" id="agreeTerms" aria-required="true" style="margin-top:4px; width:18px; height:18px; flex-shrink:0; accent-color:#5C1A28; cursor:pointer;">
+            <span>I am 18 or older, and I agree to the <a href="/terms" target="_blank" rel="noopener" style="color:var(--accent); text-decoration:underline;">Terms</a> and <a href="/privacy" target="_blank" rel="noopener" style="color:var(--accent); text-decoration:underline;">Privacy Policy</a>.</span>
+          </label>
+        </div>
         <button class="btn-pub" type="submit">Create My Account</button>
       </form>
     </div>
@@ -714,7 +719,13 @@ router.get('/register', (req, res) => {
       e.preventDefault();
       var errEl = document.getElementById('errMsg');
       errEl.classList.remove('visible');
-      var btn = e.target.querySelector('button');
+      // The submit button (the form's first <button> is a show-password toggle).
+      var btn = e.target.querySelector('button[type="submit"]');
+      if (!document.getElementById('agreeTerms').checked) {
+        errEl.textContent = 'Please confirm that you are 18 or older and agree to the Terms and Privacy Policy.';
+        errEl.classList.add('visible');
+        return;
+      }
       btn.disabled = true;
       btn.textContent = 'Creating account…';
       try {
@@ -728,6 +739,7 @@ router.get('/register', (req, res) => {
             confirm:     document.getElementById('confirm').value,
             translation: document.getElementById('translation').value,
             tradition:   document.getElementById('tradition').value,
+            agreeTerms:  document.getElementById('agreeTerms').checked,
           }),
         });
         var data = await res.json();
@@ -754,12 +766,16 @@ router.get('/register', (req, res) => {
 // ─── POST /api/register ───────────────────────────────────────────────────────
 router.post('/api/register', async (req, res) => {
   try {
-    const { token, fullName, password, confirm, translation, tradition } = req.body;
+    const { token, fullName, password, confirm, translation, tradition, agreeTerms } = req.body;
 
     console.log('[register] handler reached, token:', token);
 
     if (!token || !fullName || !password || !confirm) {
       return res.status(400).json({ success: false, error: 'All fields are required.' });
+    }
+    // The age and Terms/Privacy checkbox must be ticked (the page checks too).
+    if (agreeTerms !== true) {
+      return res.json({ success: false, error: 'Please confirm that you are 18 or older and agree to the Terms and Privacy Policy.' });
     }
     if (password.length < 8) {
       return res.json({ success: false, error: 'Password must be at least 8 characters.' });
@@ -773,7 +789,7 @@ router.post('/api/register', async (req, res) => {
     const invite  = invites[idx];
 
     if (!invite || invite.used || new Date(invite.expiresAt) < new Date()) {
-      return res.json({ success: false, error: 'This invitation link is invalid or has expired.' });
+      return res.json({ success: false, error: 'This account link is invalid or has expired.' });
     }
 
     console.log('[register] valid invite for:', invite.email);
@@ -803,6 +819,9 @@ router.post('/api/register', async (req, res) => {
       // init in the setup-password flow (routes/auth.js) — keep in sync.
       toursSeen: { study: false, scripture: false, selah: false, rooms: false, library: false, dialogue: false, writing: false, teacher: false },
       stats:     {},
+      // When this member ticked "I am 18 or older, and I agree to the Terms and
+      // Privacy Policy." Only new accounts carry it; existing accounts are unchanged.
+      termsAgreedAt: now,
       createdAt: now,
       updatedAt: now,
     };
