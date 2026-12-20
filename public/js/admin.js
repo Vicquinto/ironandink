@@ -986,7 +986,8 @@
     if (!memberList) return;
     memberList.innerHTML = '<p class="writing-empty">Loading…</p>';
     try {
-      var res  = await fetch('/api/admin/members');
+      // A fresh list every time the tab opens; never a stored copy.
+      var res  = await fetch('/api/admin/members', { cache: 'no-store' });
       if (signInExpired(res)) {
         memberList.innerHTML = '<p class="writing-empty">' + SIGNIN_EXPIRED_HTML + '</p>';
         return;
@@ -1109,6 +1110,14 @@
     });
   }
 
+  // "December 20, 2026", or "not recorded" for accounts from before join
+  // dates were saved.
+  function fmtJoined(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return 'not recorded';
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
   function renderMembers(members) {
     if (!members.length) {
       if (memberEmpty) memberEmpty.style.display = 'block';
@@ -1197,6 +1206,7 @@
         '<div class="article-card-meta">' +
           '<span class="community-card-author">' + esc(m.email) + '</span>' +
           '<span class="article-card-date">Role: ' + esc(m.role) + '</span>' +
+          '<span class="article-card-date">Joined: ' + esc(fmtJoined(m.joinedAt)) + '</span>' +
           '<span class="article-word-count">Studies: ' + m.studiesCompleted +
             ' · Dialogues: ' + m.dialogueSessions +
             ' · Articles: ' + m.articlesWritten + '</span>' +

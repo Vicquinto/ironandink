@@ -256,7 +256,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin.js?v=27"></script>
+<script src="/js/admin.js?v=28"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');
@@ -646,11 +646,24 @@ router.get('/api/admin/members', requireAuth, requireAdmin, (req, res) => {
       comped:           u.comped === true,
       lastLogin:        u.lastLogin || null,
       accountStatus:    u.needsSetup ? 'Pending setup' : 'Active',
+      joinedAt:         u.createdAt || null,
       studiesCompleted: stats.studiesCompleted || 0,
       dialogueSessions: stats.dialogueSessions || 0,
       articlesWritten:  stats.articlesWritten  || 0,
     };
-  }).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  });
+  // Newest members first. Accounts from before join dates were recorded have
+  // none; they come last, by name.
+  const joined = m => { const t = Date.parse(m.joinedAt); return isNaN(t) ? null : t; };
+  members.sort((a, b) => {
+    const ta = joined(a), tb = joined(b);
+    if (ta !== null && tb !== null) return tb - ta;
+    if (ta !== null) return -1;
+    if (tb !== null) return 1;
+    return a.fullName.localeCompare(b.fullName);
+  });
+  // Always a fresh list: never stored by the browser or anything in between.
+  res.set('Cache-Control', 'no-store');
   res.json({ success: true, members });
 });
 
@@ -668,6 +681,8 @@ router.post('/api/admin/members/:id/suspend', requireAuth, requireAdmin, (req, r
   }
   users[idx].isActive = false;
   writeJSON(USERS_PATH, users);
+  // Their pages stop at the next request (requireAuth); live connections close now.
+  require('../lib/live').closeUserConnections(req.app, users[idx].id);
   res.json({ success: true });
 });
 

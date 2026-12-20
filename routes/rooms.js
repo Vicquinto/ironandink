@@ -396,6 +396,10 @@ router.post('/api/rooms/:code/save-study', requireAuth, (req, res) => {
   const idx   = rooms.findIndex(r => r.code === code);
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
+  // Showing a study to the room is a host control: the host or an admin.
+  if (rooms[idx].host !== req.session.userId && !getIsAdmin(req)) {
+    return res.status(403).json({ success: false, error: 'Not authorized.' });
+  }
 
   const { topic, content, translation, author } = req.body;
   const study = { topic: topic || '', content: content || '', translation: translation || '' };
@@ -446,10 +450,18 @@ function appendChatEntry(code, entry) {
 router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
   const code = req.params.code.toUpperCase();
 
-  const { senderName, message, id } = req.body;
+  const { message, id } = req.body;
   if (!message || !String(message).trim()) {
     return res.status(400).json({ success: false, error: 'Message is required.' });
   }
+  // Only members of the room may post, and the name shown is the account's,
+  // never one sent by the browser. The member's id is saved with the line.
+  const room = readRooms().find(r => r.code === code);
+  if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
+  if (!Array.isArray(room.members) || !room.members.includes(req.session.userId)) {
+    return res.status(403).json({ success: false, error: 'Not authorized.' });
+  }
+  const sender = readUsers().find(u => u.id === req.session.userId);
 
   // Accept a client-supplied id so the sender's optimistic echo, the live relay
   // to other members, and the persisted record all share one id — which is what
@@ -460,7 +472,8 @@ router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
   const ok = appendChatEntry(code, {
     type:       'message',
     id:         safeId,
-    senderName: String(senderName || 'Anonymous').trim(),
+    senderId:   req.session.userId,
+    senderName: (sender && sender.fullName) || 'Member',
     message:    String(message).trim(),
   });
   if (!ok) return res.status(404).json({ success: false, error: 'Room not found.' });
@@ -690,9 +703,17 @@ router.patch('/api/rooms/:code/resume', requireAuth, (req, res) => {
 router.get('/api/rooms/list', requireAuth, (req, res) => {
   const rooms = readRooms();
   const io    = req.app.locals.io;
+  const userId  = req.session.userId;
+  const isAdmin = getIsAdmin(req);
   const roomsOut = rooms.map(room => {
     const liveCount = io ? (io.sockets.adapter.rooms.get(room.code)?.size ?? 0) : 0;
-    return Object.assign({}, room, { liveCount });
+    const out = Object.assign({}, room, { liveCount });
+    // A room's chat, study and member list are for its members (and admins).
+    // The Rooms page needs only the card details, which everyone still gets.
+    if (!isAdmin && !(Array.isArray(room.members) && room.members.includes(userId))) {
+      delete out.chat; delete out.study; delete out.members;
+    }
+    return out;
   });
   res.json({ success: true, rooms: roomsOut });
 });
@@ -705,6 +726,9 @@ router.get('/api/rooms/:code/members', requireAuth, (req, res) => {
   const room  = rooms.find(r => r.code === code);
 
   if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
+  if (!(room.members || []).includes(req.session.userId) && !getIsAdmin(req)) {
+    return res.status(403).json({ success: false, error: 'Not authorized.' });
+  }
 
   const users   = readUsers();
   const members = (room.members || []).map(memberId => {

@@ -140,7 +140,12 @@ router.post('/api/setup-password', async (req, res) => {
 
 // GET /logout
 router.get('/logout', (req, res) => {
-  req.session.destroy(() => res.redirect('/login'));
+  const sid = req.sessionID;
+  req.session.destroy(() => {
+    // Close the live connections opened with this sign-in (other devices stay).
+    require('../lib/live').closeSessionConnections(req.app, sid);
+    res.redirect('/login');
+  });
 });
 
 // ─── HTML Renderers ────────────────────────────────────────────────────────

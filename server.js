@@ -765,17 +765,24 @@ app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), billing.
 // X-Forwarded-For.
 app.set('trust proxy', 1);
 
+// One address: www.ironandinktheology.com → ironandinktheology.com, same path
+// and query, permanent redirect (lib/canonical-host.js). Before everything else,
+// static files included.
+app.use(require('./lib/canonical-host').canonicalHost);
+
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.use(session({
+// One session middleware, used by the pages and by live connections (lib/live.js).
+const sessionMiddleware = session({
   store:             new FileStore({ path: path.join(__dirname, 'sessions'), ttl: 86400, reapInterval: 3600, retries: 2 }),
   secret:            process.env.SESSION_SECRET,
   resave:            false,
   saveUninitialized: false,
   cookie:            { httpOnly: true, maxAge: 24 * 60 * 60 * 1000 },
-}));
+});
+app.use(sessionMiddleware);
 
 // ─── Rate Limiting ────────────────────────────────────────────────────────
 const loginLimiter = rateLimit({
@@ -949,158 +956,14 @@ const userSockets = new Map();
 app.locals.io          = io;
 app.locals.userSockets = userSockets;
 
-// ── Live room occupancy ──────────────────────────────────────────────────────
-// Single source of truth for "who is socket-connected to room X right now": the
-// Socket.IO adapter room (auto-maintained on join AND disconnect), paired with
-// the identity each socket retained at join time (socket.data). Deduped by
-// userId — one member may hold several sockets (multiple tabs / reconnects) yet
-// counts once. isHost is resolved against the persisted room.host. Returns
-// [{ userId, name, isHost }].
-function computeRoomOccupants(code) {
-  const ids  = io.sockets.adapter.rooms.get(code);   // Set<socketId> or undefined
-  if (!ids) return [];
-
-  let hostId = null;
-  try {
-    const room = roomsRoutes.readRooms().find(r => r.code === code);
-    if (room) hostId = room.host;
-  } catch { /* no rooms file / parse error → nobody flagged host, count still holds */ }
-
-  const byUser = new Map();   // userId → { userId, name, isHost }
-  ids.forEach((sid) => {
-    const s = io.sockets.sockets.get(sid);
-    if (!s || !s.data) return;
-    // Key on userId when known; fall back to the socket id so an unidentified
-    // socket (e.g. an older client that sent no userId) still counts as one
-    // occupant rather than collapsing all such sockets into a single entry.
-    const key = s.data.userId || ('sock:' + sid);
-    if (byUser.has(key)) return;
-    byUser.set(key, {
-      userId: s.data.userId || null,
-      name:   s.data.name || 'Guest',
-      isHost: !!(hostId && s.data.userId && s.data.userId === hostId),
-    });
-  });
-  return Array.from(byUser.values());
-}
-
-// Recompute and push the live occupant list to everyone in the room. Called on
-// both edges — join and disconnect — so the count and the "In this room" list
-// stay in step with actual presence.
-function broadcastRoomPresence(code) {
-  if (!code) return;
-  io.to(code).emit('room-presence', { roomCode: code, occupants: computeRoomOccupants(code) });
-}
-
-io.on('connection', (socket) => {
-  // ── Live Room handlers (unchanged) ─────────────────────────────────────
-  socket.on('join-room', (payload) => {
-    const code   = typeof payload === 'string' ? payload : (payload && payload.roomCode) || '';
-    const name   = (payload && payload.name) ? String(payload.name) : '';
-    const userId = (payload && payload.userId) ? String(payload.userId) : '';
-    console.log('join-room received: ' + code + (name ? ' (' + name + ')' : ''));
-    if (!code) return;
-    socket.join(code);
-    // Retain identity on the socket so the adapter room can be resolved to named
-    // occupants (here and in the disconnect handler). socket.data survives for
-    // the socket's lifetime and is cleared automatically on disconnect.
-    socket.data.roomCode = code;
-    socket.data.name     = name;
-    socket.data.userId   = userId;
-    // Existing transient toast (kept): tell others a specific person arrived.
-    socket.to(code).emit('room-member-joined', { roomCode: code, name });
-    // New: push the full live occupant list to the whole room (joiner included),
-    // so every client's count and "In this room" list reflect this join at once.
-    broadcastRoomPresence(code);
-  });
-
-  socket.on('room-study-result', ({ roomCode, data }) => {
-    socket.to(roomCode).emit('room-study-result', data);
-  });
-
-  socket.on('room-chat', ({ roomCode, message, senderName, id }) => {
-    console.log('room-chat received: ' + roomCode + ' from: ' + senderName);
-    // Relay the sender's id so other members render the entry with the same id
-    // the sender echoed and the server persisted — the shared handle deletion
-    // targets. The POST validates/falls back on the id independently.
-    socket.to(roomCode).emit('room-chat-message', { senderName, message, id });
-  });
-
-  socket.on('room-tooltip-broadcast', ({ roomCode, type, term, response }) => {
-    console.log('room-tooltip-broadcast received: ' + roomCode + ' type: ' + type);
-    // One id, used for both the live relay and the persisted record, so the card
-    // members see live carries the same delete handle as the replayed copy. The
-    // sharer is included (io.to, not socket.to), so their own card gets the id too.
-    const id = roomsRoutes.makeChatId();
-
-    // Live delivery first — members currently in the room see the shared card
-    // immediately, exactly as before (now with its id).
-    io.to(roomCode).emit('room-tooltip-broadcast', { id, type, term, response });
-
-    // Then persist into the same chat[] array as typed messages, so the card
-    // survives leaving and rejoining. Written here — the one server-side choke
-    // point all three "Share to Chat" emit sites funnel through — rather than
-    // via a client POST, so the write lives in a single place. A failed write
-    // must never break the live broadcast above.
-    try {
-      roomsRoutes.appendChatEntry(roomCode, {
-        type:          'tooltip',
-        id,
-        broadcastType: type,
-        term,
-        response,
-      });
-    } catch (err) {
-      console.error('Failed to persist shared tooltip result: ' + err.message);
-    }
-  });
-
-  socket.on('room-topic-update', ({ roomCode, topic }) => {
-    socket.to(roomCode).emit('room-topic-update', { topic });
-  });
-
-  socket.on('room-clear-study', ({ roomCode }) => {
-    socket.to(roomCode).emit('room-clear-study');
-  });
-
-  // ── Direct Message registration + Presence ─────────────────────────────
-  socket.on('dm-register', (userId) => {
-    if (!userId || typeof userId !== 'string') return;
-    const isNew = !userSockets.has(userId) || userSockets.get(userId).size === 0;
-    socket._dmUserId = userId;
-    if (!userSockets.has(userId)) userSockets.set(userId, new Set());
-    userSockets.get(userId).add(socket.id);
-    if (isNew) broadcastPresence(io, userSockets);
-  });
-
-  socket.on('presence:set-status', (status) => {
-    const userId = socket._dmUserId;
-    if (!userId) return;
-    if (!['available', 'away', 'dnd'].includes(status)) return;
-    savePresenceStatus(userId, status);
-    broadcastPresence(io, userSockets);
-  });
-
-  socket.on('disconnect', () => {
-    if (socket._dmUserId) {
-      const set = userSockets.get(socket._dmUserId);
-      if (set) {
-        set.delete(socket.id);
-        if (set.size === 0) {
-          userSockets.delete(socket._dmUserId);
-          broadcastPresence(io, userSockets);
-        }
-      }
-    }
-    // Live-room leave half: by the time this fires, Socket.IO has already removed
-    // this socket from its adapter rooms, so recomputing occupants for the room
-    // it was in yields the post-leave list — which we push so leavers disappear
-    // live for everyone still present.
-    if (socket.data && socket.data.roomCode) {
-      broadcastRoomPresence(socket.data.roomCode);
-    }
-    console.log(`Socket disconnected: ${socket.id}`);
-  });
+// ── Live connections ─────────────────────────────────────────────────────────
+// lib/live.js: every connection is identified from the signed-in session (never
+// from ids or names the browser sends) and every event is checked on the server.
+require('./lib/live').attachLive(io, {
+  sessionMiddleware,
+  userSockets,
+  rooms:    { readRooms: roomsRoutes.readRooms, appendChatEntry: roomsRoutes.appendChatEntry, makeChatId: roomsRoutes.makeChatId },
+  presence: { broadcastPresence, savePresenceStatus },
 });
 
 httpServer.listen(PORT, () => {
