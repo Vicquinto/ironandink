@@ -927,6 +927,16 @@ console.log('[devotional-cron] scheduled daily at 04:00 America/Denver');
 // it catches up shortly after the next start. Never throws into the scheduler.
 require('./lib/nasb-refresh').scheduleNasbRefresh(cron);
 
+// ─── Deleted-account copies ──────────────────────────────────────────────────
+// Admin > Members > Delete saves a copy of what it removes to deleted-accounts/
+// (lib/member-delete.js). Copies older than 14 days are removed shortly after
+// start and every day at 03:15 America/Denver.
+{
+  const { pruneBackups } = require('./lib/member-delete');
+  setTimeout(() => pruneBackups(), 60 * 1000).unref();
+  cron.schedule('15 3 * * *', () => pruneBackups(), { timezone: 'America/Denver' });
+}
+
 // ─── Start ────────────────────────────────────────────────────────────────
 const http = require('http');
 const { Server } = require('socket.io');

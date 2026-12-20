@@ -256,7 +256,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin.js?v=26"></script>
+<script src="/js/admin.js?v=27"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');
@@ -669,6 +669,70 @@ router.post('/api/admin/members/:id/suspend', requireAuth, requireAdmin, (req, r
   users[idx].isActive = false;
   writeJSON(USERS_PATH, users);
   res.json({ success: true });
+});
+
+// ─── Permanent delete (Admin > Members > Delete) ─────────────────────────────
+// lib/member-delete.js does the work (all or nothing, with a 14-day copy).
+// Refused for: yourself, any admin, a member with content other members can see
+// or took part in (listed with counts), and a typed email that doesn't match.
+const memberDelete = require('../lib/member-delete');
+
+function deleteGuard(req, target) {
+  if (!target) return { status: 404, error: 'Member not found.' };
+  if (target.id === req.session.userId) return { status: 400, error: 'You cannot delete your own account.' };
+  if (isAdminRecord(target)) return { status: 400, error: 'Administrator accounts cannot be deleted.' };
+  return null;
+}
+
+// GET: what a delete would remove (for the confirmation), changing nothing.
+router.get('/api/admin/members/:id/delete-preview', requireAuth, requireAdmin, (req, res) => {
+  const target = readJSON(USERS_PATH).find(u => u && u.id === req.params.id);
+  const refused = deleteGuard(req, target);
+  if (refused) return res.status(refused.status).json({ success: false, error: refused.error });
+  try {
+    const p = memberDelete.plan(target.id);
+    res.json({ success: true, member: { id: target.id, fullName: target.fullName || '', email: target.email || '' }, counts: p.counts, shared: p.shared });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+// POST { confirmEmail }: delete the account.
+router.post('/api/admin/members/:id/delete', requireAuth, requireAdmin, async (req, res) => {
+  const target = readJSON(USERS_PATH).find(u => u && u.id === req.params.id);
+  const refused = deleteGuard(req, target);
+  if (refused) return res.status(refused.status).json({ success: false, error: refused.error });
+  const typed = String((req.body && req.body.confirmEmail) || '').trim().toLowerCase();
+  if (!typed || typed !== String(target.email || '').trim().toLowerCase()) {
+    return res.status(400).json({ success: false, error: "The email you typed doesn't match this member's email." });
+  }
+
+  let result;
+  try {
+    result = memberDelete.deleteMember(target.id, { actorId: req.session.userId });
+  } catch (err) {
+    console.error('[memberDelete] not deleted (' + target.id + '):', err.message);
+    const body = { success: false, error: err.message };
+    if (err.shared) body.shared = err.shared;
+    return res.status(err.status || 500).json(body);
+  }
+
+  const ended = await memberDelete.endMemberConnections(target.id, {
+    sessionStore:    req.sessionStore,
+    io:              req.app && req.app.locals && req.app.locals.io,
+    userSockets:     req.app && req.app.locals && req.app.locals.userSockets,
+    endUserSessions: require('./password-reset').endUserSessions,
+  });
+
+  // The audit keeps the member's id and the counts only (no name or email).
+  logAdminAudit({
+    action:   'member_deleted',
+    actorId:  req.session.userId,
+    targetId: target.id,
+    removed:  result.counts,
+    sessionsEnded: ended.sessions,
+  });
+  res.json({ success: true, counts: result.counts });
 });
 
 // ─── POST /api/admin/members/:id/reinstate ───────────────────────────────────

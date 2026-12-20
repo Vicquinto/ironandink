@@ -519,3 +519,4 @@ function escHtml(str) {
 }
 
 module.exports = router;
+module.exports.endUserSessions = endUserSessions;

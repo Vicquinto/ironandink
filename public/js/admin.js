@@ -972,17 +972,141 @@
     });
   }
 
+  // An admin API call whose sign-in has ended is sent (redirected) to the home
+  // or sign-in page instead of answering with JSON.
+  var SIGNIN_EXPIRED_HTML = 'Your sign-in has expired. <a href="/login">Please sign in again.</a>';
+  function signInExpired(res) {
+    if (!res || !res.redirected) return false;
+    try { var p = new URL(res.url, window.location.href).pathname; return p === '/' || p === '/login'; }
+    catch (e) { return false; }
+  }
+
   // ── Member roster (read-only) ─────────────────────────────────────────────
   async function loadMembers() {
     if (!memberList) return;
     memberList.innerHTML = '<p class="writing-empty">Loading…</p>';
     try {
       var res  = await fetch('/api/admin/members');
+      if (signInExpired(res)) {
+        memberList.innerHTML = '<p class="writing-empty">' + SIGNIN_EXPIRED_HTML + '</p>';
+        return;
+      }
       var data = await res.json();
       renderMembers(data.members || []);
     } catch (err) {
       memberList.innerHTML = '<p class="writing-empty">Could not load members.</p>';
     }
+  }
+
+  // ── Permanent delete: confirmation (counts + typed email) ─────────────────
+  // Built with DOM nodes and textContent: names and emails are never parsed as HTML.
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function countList(items) {
+    var ul = el('ul', { style: 'margin:0 0 14px 18px; padding:0; color:#3a2010; font-size:0.9rem; line-height:1.5;' });
+    items.forEach(function (c) { ul.appendChild(el('li', null, c.label + ': ' + c.count)); });
+    return ul;
+  }
+  function openDeleteDialog(memberId) {
+    var overlay = el('div', { class: 'invite-confirm-overlay', id: 'memberDeleteModal' });
+    var card    = el('div', { class: 'invite-confirm-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'memberDeleteHeading', style: 'max-width:460px;' });
+    var body    = el('div');
+    card.appendChild(el('h4', { class: 'invite-confirm-heading', id: 'memberDeleteHeading' }, 'Delete account'));
+    card.appendChild(body);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    function close() { overlay.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    body.appendChild(el('p', { class: 'invite-confirm-msg' }, 'Checking what this account holds…'));
+
+    function closeOnly(msgNodes) {
+      body.innerHTML = '';
+      msgNodes.forEach(function (n) { body.appendChild(n); });
+      var row = el('div', { class: 'invite-confirm-actions' });
+      var ok  = el('button', { class: 'btn-warm invite-confirm-cancel-btn', type: 'button' }, 'Close');
+      ok.addEventListener('click', close);
+      row.appendChild(ok); body.appendChild(row); ok.focus();
+    }
+    function sharedNodes(shared) {
+      return [
+        el('p', { class: 'invite-confirm-msg', style: 'margin-bottom:10px;' }, 'This member has content other members can see or took part in, so the account can\u2019t be deleted yet. Nothing was changed.'),
+        countList(shared),
+      ];
+    }
+    function expiredNodes() {
+      var p = el('p', { class: 'invite-confirm-msg' });
+      p.innerHTML = SIGNIN_EXPIRED_HTML;
+      return [p];
+    }
+
+    fetch('/api/admin/members/' + encodeURIComponent(memberId) + '/delete-preview').then(async function (res) {
+      if (signInExpired(res)) return closeOnly(expiredNodes());
+      var data = await res.json();
+      if (!data.success) return closeOnly([el('p', { class: 'invite-confirm-msg' }, data.error || 'Could not check this account.')]);
+      if (data.shared && data.shared.length) return closeOnly(sharedNodes(data.shared));
+
+      var m = data.member;
+      body.innerHTML = '';
+      body.appendChild(el('p', { class: 'invite-confirm-msg', style: 'margin-bottom:4px;' }, m.fullName));
+      body.appendChild(el('p', { class: 'invite-confirm-msg', style: 'margin-bottom:12px; color:#6B4226;' }, m.email));
+      if (data.counts && data.counts.length) {
+        body.appendChild(el('p', { class: 'invite-confirm-msg', style: 'margin-bottom:6px;' }, 'This will also remove:'));
+        body.appendChild(countList(data.counts));
+      }
+      body.appendChild(el('p', { class: 'invite-confirm-msg', style: 'margin-bottom:12px; font-weight:600;' }, 'This permanently deletes the account. It cannot be undone from here.'));
+      var label = el('label', { for: 'memberDeleteEmail', class: 'form-label', style: 'display:block; margin-bottom:6px;' }, 'Type the member\u2019s email address to confirm');
+      var input = el('input', { id: 'memberDeleteEmail', class: 'form-input', type: 'email', autocomplete: 'off', spellcheck: 'false', style: 'margin-bottom:10px;' });
+      var err   = el('p', { class: 'invite-confirm-msg', role: 'alert', style: 'color:#8a2525; margin-bottom:10px; display:none;' });
+      body.appendChild(label); body.appendChild(input); body.appendChild(err);
+      var row    = el('div', { class: 'invite-confirm-actions' });
+      var cancel = el('button', { class: 'btn-warm invite-confirm-cancel-btn', type: 'button' }, 'Cancel');
+      var go     = el('button', { class: 'invite-confirm-delete-btn', type: 'button', disabled: 'disabled', style: 'background:#b03030; opacity:0.45; cursor:not-allowed;' }, 'Delete account');
+      row.appendChild(cancel); row.appendChild(go); body.appendChild(row);
+      var want = String(m.email || '').trim().toLowerCase();
+      function sync() {
+        var ok = !!want && input.value.trim().toLowerCase() === want;
+        go.disabled = !ok;
+        go.style.opacity = ok ? '1' : '0.45';
+        go.style.cursor  = ok ? 'pointer' : 'not-allowed';
+      }
+      input.addEventListener('input', sync);
+      cancel.addEventListener('click', close);
+      input.focus();
+      go.addEventListener('click', async function () {
+        if (go.disabled) return;
+        go.disabled = true; go.textContent = 'Deleting…'; cancel.disabled = true;
+        try {
+          var r = await fetch('/api/admin/members/' + encodeURIComponent(memberId) + '/delete', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ confirmEmail: input.value.trim() }),
+          });
+          if (signInExpired(r)) return closeOnly(expiredNodes());
+          var d = await r.json();
+          if (d.success) {
+            close();
+            showToast('Account deleted');
+            loadMembers();
+            return;
+          }
+          if (d.shared && d.shared.length) return closeOnly(sharedNodes(d.shared));
+          err.textContent = d.error || 'The account was not deleted.';
+          err.style.display = 'block';
+        } catch (e) {
+          err.textContent = 'The account was not deleted: ' + e.message;
+          err.style.display = 'block';
+        }
+        go.textContent = 'Delete account'; cancel.disabled = false; sync();
+      });
+    }).catch(function (e) {
+      closeOnly([el('p', { class: 'invite-confirm-msg' }, 'Could not check this account: ' + e.message)]);
+    });
   }
 
   function renderMembers(members) {
@@ -1050,8 +1174,15 @@
       }
       // Comp toggle is shown for every member (self/admin included) since it is
       // billing-only and carries none of suspension's self-lockout risk.
-      var actionRow = '<div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">' +
-        moderateBtn + compBtn + roleBtn +
+      // Permanent delete: set apart from Suspend (pushed to the far end of the
+      // row), outlined rather than solid, never on your own row or an admin's.
+      var deleteBtn = canModerate
+        ? '<button class="member-delete-btn" data-id="' + esc(m.id) + '" type="button" ' +
+            'style="margin-left:auto; font-size:0.82rem; padding:6px 14px; background:transparent; color:#8a2525; ' +
+            'border:1px solid #8a2525; border-radius:4px; cursor:pointer; font-family:Georgia, serif;">Delete</button>'
+        : '';
+      var actionRow = '<div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; align-items:center;">' +
+        moderateBtn + compBtn + roleBtn + deleteBtn +
       '</div>';
 
       var compedTag = m.comped
@@ -1073,6 +1204,10 @@
         actionRow +
       '</div>';
     }).join('');
+
+    memberList.querySelectorAll('.member-delete-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { openDeleteDialog(btn.dataset.id); });
+    });
 
     memberList.querySelectorAll('.member-comp-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {

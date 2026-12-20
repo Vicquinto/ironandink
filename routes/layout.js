@@ -17,6 +17,11 @@ function requireAuth(req, res, next) {
     if (user && user.isActive === false) {
       return req.session.destroy(() => res.redirect('/login?suspended=1'));
     }
+    // The account no longer exists (deleted from Admin > Members): the session
+    // ends. Only when users.json was read, so a read error still fails open.
+    if (!user) {
+      return req.session.destroy(() => res.redirect('/'));
+    }
     // Password reset backstop: a session authenticated before the account's
     // last password change is over (the reset also deletes stored sessions
     // directly — this catches anything that missed). authAt is stamped at

@@ -72,3 +72,7 @@ data/nasb-refresh-state.lock
 data/rooms.json
 data/*.backup*
 data/nasb-cache.json.backup-*
+
+# Copies saved before an account is deleted (lib/member-delete.js); removed
+# automatically after 14 days. Never commit.
+deleted-accounts/
