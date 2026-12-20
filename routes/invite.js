@@ -19,6 +19,25 @@ const USERS_PATH           = path.join(__dirname, '../data/users.json');
 const INVITES_PATH         = path.join(__dirname, '../data/invites.json');
 const INVITE_REQUESTS_PATH = path.join(__dirname, '../data/invite_requests.json');
 
+// Doctrinal tradition choices on /register, in display order. `value` is what is
+// saved in settings.tradition: the first six keep the values earlier accounts were
+// saved with. Nothing else reads this field today (no prompt, study or setting).
+const TRADITIONS = [
+  { value: 'Reformed/Calvinist',        label: 'Reformed / Calvinist' },
+  { value: 'Presbyterian',              label: 'Presbyterian' },
+  { value: 'Reformed Baptist',          label: 'Reformed Baptist' },
+  { value: 'Baptist',                   label: 'Baptist' },
+  { value: 'Non-denominational',        label: 'Non-denominational' },
+  { value: 'Anglican',                  label: 'Anglican' },
+  { value: 'Lutheran',                  label: 'Lutheran' },
+  { value: 'Other Protestant',          label: 'Other Protestant' },
+  { value: 'Roman Catholic',            label: 'Roman Catholic' },
+  { value: 'Eastern Orthodox',          label: 'Eastern Orthodox' },
+  { value: 'Other',                     label: 'Other' },
+  { value: 'Still learning / not sure', label: 'Still learning / not sure' },
+];
+const TRADITION_REQUIRED_MSG = "Please choose one. If you're not sure, pick Still learning / not sure.";
+
 // The six doctrinal statements, mapped from their stored keys to the human
 // labels used in the admin notification email. Order here is the order shown.
 const DOCTRINE_LABELS = [
@@ -74,7 +93,7 @@ function writeJSON(p, data) {
 
 function publicStyles() {
   return `
-    <link rel="stylesheet" href="/css/styles.css?v=140">
+    <link rel="stylesheet" href="/css/styles.css?v=141">
     <style>
       body { display:flex; align-items:center; justify-content:center; min-height:100vh; }
       .pub-container { width:100%; max-width:480px; padding:24px; }
@@ -100,7 +119,7 @@ function publicStyles() {
       .form-input:focus, .form-textarea:focus, .form-select:focus { border-color:var(--accent); }
       .form-input[readonly] { opacity:0.6; cursor:not-allowed; }
       .form-textarea { resize:vertical; min-height:90px; }
-      .form-select option { background:#1A0F0A; }
+      .form-select option { background:var(--card-bg); color:var(--text); }
       .btn-pub {
         width:100%; background:var(--accent); color:#E8D9B8;
         border:none; padding:13px; font-size:1rem;
@@ -695,12 +714,8 @@ router.get('/register', (req, res) => {
         <div class="form-group">
           <label class="form-label">Doctrinal Tradition</label>
           <select class="form-select" id="tradition">
-            <option value="Reformed/Calvinist" selected>Reformed / Calvinist</option>
-            <option value="Presbyterian">Presbyterian</option>
-            <option value="Reformed Baptist">Reformed Baptist</option>
-            <option value="Anglican">Anglican</option>
-            <option value="Lutheran">Lutheran</option>
-            <option value="Other Protestant">Other Protestant</option>
+            <option value="" selected disabled>Please choose one</option>
+            ${TRADITIONS.map(t => `<option value="${escHtml(t.value)}">${escHtml(t.label)}</option>`).join('\n            ')}
           </select>
         </div>
         <div class="form-group" style="margin-top:6px;">
@@ -721,6 +736,11 @@ router.get('/register', (req, res) => {
       errEl.classList.remove('visible');
       // The submit button (the form's first <button> is a show-password toggle).
       var btn = e.target.querySelector('button[type="submit"]');
+      if (!document.getElementById('tradition').value) {
+        errEl.textContent = ${JSON.stringify(TRADITION_REQUIRED_MSG)};
+        errEl.classList.add('visible');
+        return;
+      }
       if (!document.getElementById('agreeTerms').checked) {
         errEl.textContent = 'Please confirm that you are 18 or older and agree to the Terms and Privacy Policy.';
         errEl.classList.add('visible');
@@ -773,6 +793,10 @@ router.post('/api/register', async (req, res) => {
     if (!token || !fullName || !password || !confirm) {
       return res.status(400).json({ success: false, error: 'All fields are required.' });
     }
+    // A doctrinal tradition from the list must be chosen (the page checks too).
+    if (!TRADITIONS.some(t => t.value === tradition)) {
+      return res.json({ success: false, error: TRADITION_REQUIRED_MSG });
+    }
     // The age and Terms/Privacy checkbox must be ticked (the page checks too).
     if (agreeTerms !== true) {
       return res.json({ success: false, error: 'Please confirm that you are 18 or older and agree to the Terms and Privacy Policy.' });
@@ -812,7 +836,7 @@ router.post('/api/register', async (req, res) => {
       needsSetup:   false,
       settings: {
         translation: translation || 'NASB 1995',
-        tradition:   tradition   || 'Reformed/Calvinist',
+        tradition,
       },
       // Explicit false flags for every guided-tour page so first-time tours
       // actually fire. Mirrors VALID_TOUR_PAGES in routes/help.js and the
@@ -874,6 +898,7 @@ function escHtml(str) {
 }
 
 module.exports = router;
+module.exports.TRADITIONS = TRADITIONS;
 // Single source of truth for the admin-notification recipient. Exported so other
 // notification senders (e.g. feedback in routes/help.js) reuse the exact same
 // env-driven address without redeclaring a second constant.

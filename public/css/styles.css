@@ -39,6 +39,20 @@
   --card-bg:    #E8D9B8;  /* Cream Ivory cards */
   --ink:        #E8D9B8;  /* Button text — cream on dark buttons */
   --scrim:      rgba(20, 14, 10, 0.45);  /* Behind every modal / pop-up that covers the page: the one place to change it */
+
+  /* The site has one light (cream and ink) look. Saying so keeps browsers from
+     drawing native parts such as an open dropdown list in dark colours when the
+     visitor's computer is set to dark mode. */
+  color-scheme: light;
+}
+
+/* Every dropdown's open list: dark ink on cream, the same as the forms. One rule
+   for all of them, so no page can leave a list dark (colour only; it changes
+   nothing about how a dropdown works). */
+select option,
+select optgroup {
+  background-color: var(--card-bg);
+  color: var(--text);
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
