@@ -62,3 +62,7 @@ orig.building/
 
 # Local AI test outputs (Opposing Views prompt tests) — for review, never committed
 test-output/
+
+# Daily NASB refresh: last run record and run lock (lib/nasb-refresh.js)
+data/nasb-refresh-state.json
+data/nasb-refresh-state.lock

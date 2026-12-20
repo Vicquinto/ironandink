@@ -4,7 +4,7 @@
 // fetching every chapter of the Protestant canon from API.Bible, one call per
 // chapter. The whole canon is 1,189 chapters — a single full warm is 1,189 calls,
 // well under the 5,000/month free-tier cap. Run once after adding API_BIBLE_KEY to
-// .env; the monthly cron in server.js keeps it fresh thereafter.
+// .env; the daily refresh in server.js (lib/nasb-refresh.js) keeps it fresh thereafter.
 //
 //   node scripts/warm-nasb.js            # fetch only missing/stale chapters
 //   node scripts/warm-nasb.js --force    # refetch every chapter regardless of age
