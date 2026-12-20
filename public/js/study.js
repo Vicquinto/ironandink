@@ -379,6 +379,7 @@
 
   // ── Generate button ────────────────────────────────────────────────────────
   generateBtn.addEventListener('click', function () {
+    if (studyInProgress) return;
     var topic = topicInput.value.trim();
     if (!topic) { topicInput.focus(); return; }
     clearGenerateReady(); // generation started — drop the "loaded" cue
@@ -388,6 +389,7 @@
 
   topicInput.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
+      if (studyInProgress) { e.preventDefault(); return; }
       var topic = topicInput.value.trim();
       if (topic && !holdForDuplicate(topic)) generateGuide(topic);
     }
@@ -843,7 +845,22 @@
 
   // ── Guide generation ───────────────────────────────────────────────────────
   var STUDY_UNFINISHED = "We couldn't finish this study. Please try again.";
+
+  // One study at a time: while one is being written, Generate Study and the
+  // topic box's Enter/Go key do nothing. Locked just before the request and
+  // always unlocked in its finally — finished, failed or stopped.
+  var studyInProgress = false;
+  function setStudyLock(locked) {
+    studyInProgress = locked;
+    if (generateBtn) {
+      generateBtn.disabled = locked;
+      if (locked) generateBtn.setAttribute('aria-busy', 'true');
+      else generateBtn.removeAttribute('aria-busy');
+    }
+  }
+
   async function generateGuide(topic) {
+    if (studyInProgress) return; // a study is already being written
     clearGenerateReady(); // generation started — drop any "loaded" cue (covers Enter / branch paths)
     hideDupNotice();      // and any "you've studied this" notice
     studyGenerated = false;
@@ -868,6 +885,7 @@
     }
 
     abortController = new AbortController();
+    setStudyLock(true);
 
     try {
       var res  = await fetch('/api/study/generate', {
@@ -975,6 +993,7 @@
       showToast(err && err.fromServer ? err.message : STUDY_UNFINISHED, true);
     } finally {
       abortController = null;
+      setStudyLock(false);
     }
   }
 

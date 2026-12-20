@@ -10461,3 +10461,122 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
 .dict-fallback-body { background: rgba(160,132,92,0.08); border: 1px solid rgba(160,132,92,0.2); border-radius: 4px; padding: 12px 16px; line-height: 1.65; }
 .dict-fallback-src { margin-top: 8px; font-size: 0.78em; color: var(--warm-brown); font-style: italic; }
 .dict-fallback-note { font-style: italic; color: var(--warm-brown); }
+
+/* ─── MENU SYMBOLS ─────────────────────────────────────────────────────
+   Every symbol stays a plain gold line: drawn ones (Dialogue, Messages)
+   take the icon's colour, and text ones are asked for in text form, never
+   as a coloured emoji picture (routes/layout.js adds U+FE0E as well). */
+.nav-icon, .mobile-menu-bars, .sidebar-toggle {
+  font-variant-emoji: text;
+}
+.nav-svg {
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ─── PHONE MENU ───────────────────────────────────────────────────────
+   Narrow screens (the same width as public/js/app.js): the side menu starts
+   hidden and the page gets the full width; a slim top bar has the Menu
+   button. The menu slides over the page with its words, and closes on a
+   choice, a tap outside or Escape. Computers are unchanged. */
+.mobile-topbar, .sidebar-backdrop { display: none; }
+
+@media (max-width: 768px) {
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    height: 48px;
+    padding: 0 12px;
+    background-color: #5A3834;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 12px;
+    background: none;
+    border: 1px solid rgba(160,132,92,0.55);
+    border-radius: 4px;
+    color: #E8D9B8;
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+  .mobile-menu-bars { color: #A0845C; font-size: 1rem; line-height: 1; }
+  .mobile-topbar-title {
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.1em;
+    color: #E8D9B8;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .app-container { display: block; }
+
+  /* The menu itself: over the page, full height of what is visible (dvh keeps
+     the bottom items above a phone's own toolbar), with room at the bottom. */
+  .sidebar,
+  .sidebar.collapsed {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1500;
+    width: min(280px, 85vw);
+    height: 100vh;
+    height: 100dvh;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+  }
+  .sidebar.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease, visibility 0s;
+    box-shadow: 4px 0 18px rgba(0,0,0,0.35);
+  }
+  .sidebar-scroll { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .sidebar .nav-item, .sidebar .logout-link { min-height: 44px; }
+
+  .sidebar-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1490;
+    background: rgba(0,0,0,0.45);
+  }
+  body.menu-open { overflow: hidden; }
+
+  /* Less empty space on both sides, so lines are longer. Text size unchanged. */
+  .main-content { padding: 18px 12px 28px; min-height: 0; }
+  .guide-body { padding: 18px 14px; }
+  .devot-full-card { padding: 18px 14px; }
+  .guide-modal { padding: 8px 4px; }
+  .guide-modal-inner { padding: 18px 14px 22px; }
+  /* Scripture: the reading column takes the screen's width, not the width of
+     its widest control (a long voice name), so nothing runs off the edge. */
+  .scripture-main-col { width: 100%; }
+  .scripture-audio-voice { min-width: 0; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar.open { transition: none; }
+}
+
+/* One study at a time (public/js/study.js setStudyLock): Generate Study is
+   visibly unavailable while a study is being written. */
+#generateBtn:disabled { opacity: 0.55; cursor: not-allowed; }

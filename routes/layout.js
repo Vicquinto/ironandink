@@ -100,12 +100,25 @@ function isMemberLocked(req) {
 // Member-only nav items and the /pricing?from= tag each links to when locked.
 const MEMBER_LOCKED_NAV = { dialogue: 'dialogue', writing: 'article', 'my-articles': 'article', selah: 'selah' };
 
+// Menu symbols. Dialogue and Messages are drawn (thin gold lines, in the
+// icon's own colour) so no phone can show them as a coloured emoji picture;
+// every other symbol is a text character followed by U+FE0E, which asks for
+// the plain text form rather than an emoji. The CSS adds
+// font-variant-emoji: text where browsers support it.
+const NAV_SVG = {
+  speech:   '<svg class="nav-svg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z"/></svg>',
+  envelope: '<svg class="nav-svg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="15" height="10.5" rx="1.2"/><path d="M3 5.6l7 5.4 7-5.4"/></svg>',
+};
+function navIcon(icon) {
+  return icon.startsWith('<svg') ? icon : icon + '&#xFE0E;';
+}
+
 function renderLayout({ req, activeSection, title, content, scripts = '', head = '' }) {
   const navItems = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/dashboard',   icon: '&#9685;' },
     { id: 'devotional',  label: 'Devotional',  href: '/devotional',  icon: '&#9788;' },
     { id: 'study',       label: 'Study',       href: '/study',       icon: '&#10016;' },
-    { id: 'dialogue',    label: 'Dialogue',    href: '/dialogue',    icon: '&#9993;' },
+    { id: 'dialogue',    label: 'Dialogue',    href: '/dialogue',    icon: NAV_SVG.speech },
     { id: 'writing',     label: 'Writing',     href: '/writing',     icon: '&#9998;' },
     { id: 'library',     label: 'Library',     href: '/library',     icon: '&#8801;' },
     { id: 'study-map',   label: 'Study Map',   href: '/study-map',   icon: '&#10023;' },
@@ -113,7 +126,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
     { id: 'languages',   label: 'Languages',   href: '/languages',   icon: '&#945;' },
     { id: 'selah',       label: 'Selah',       href: '/selah',       icon: '&#10022;' },
     { id: 'community',   label: 'Community',   href: '/community',   icon: '&#9678;' },
-    { id: 'messages',    label: 'Messages',    href: '/messages',    icon: '&#9743;' },
+    { id: 'messages',    label: 'Messages',    href: '/messages',    icon: NAV_SVG.envelope },
     { id: 'rooms',       label: 'Live Rooms',  href: '/rooms',       icon: '&#9689;' },
     { id: 'my-articles', label: 'My Articles', href: '/my-articles', icon: '&#9634;' },
     { id: 'settings',    label: 'Settings',    href: '/settings',    icon: '&#9881;' },
@@ -142,7 +155,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
       : '';
     return `
         <a href="${href}" class="nav-item${item.id === activeSection ? ' active' : ''}${isLocked ? ' nav-item-locked' : ''}">
-          <span class="nav-icon"${isMessages ? ' style="position:relative;"' : ''}>${item.icon}${badgeHtml}</span>
+          <span class="nav-icon"${isMessages ? ' style="position:relative;"' : ''}>${navIcon(item.icon)}${badgeHtml}</span>
           <span class="nav-label">${item.label}${lockBadge}</span>
         </a>`;
   }).join('');
@@ -156,10 +169,17 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/shepherd.css">
   ${head}
-  <link rel="stylesheet" href="/css/styles.css?v=141">
+  <link rel="stylesheet" href="/css/styles.css?v=142">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head>
 <body>
+  <header class="mobile-topbar" id="mobileTopbar">
+    <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-controls="sidebar" aria-expanded="false">
+      <span class="mobile-menu-bars" aria-hidden="true">&#9776;&#xFE0E;</span> Menu
+    </button>
+    <a href="/dashboard" class="mobile-topbar-title">Iron &amp; Ink</a>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
   <div class="app-container">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
@@ -168,7 +188,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
           <div class="logo-tagline">Iron sharpens iron</div>
           <div class="sidebar-rule"></div>
         </div>
-        <button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar">&#9776;</button>
+        <button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar" aria-label="Toggle sidebar">&#9776;&#xFE0E;</button>
       </div>
       <div class="sidebar-nav-wrap" id="sidebarNavWrap">
         <div class="sidebar-scroll" id="sidebarScroll">
@@ -177,27 +197,27 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
           </nav>
           <div class="sidebar-footer">
             ${isAdmin ? `<a href="/admin" class="nav-item admin-link${activeSection === 'admin' ? ' active' : ''}">
-              <span class="nav-icon" style="position:relative;">&#9873;${pendingInvites > 0 ? `<span class="sidebar-dm-badge">${pendingInvites > 99 ? '99+' : pendingInvites}</span>` : ''}</span>
+              <span class="nav-icon" style="position:relative;">&#9873;&#xFE0E;${pendingInvites > 0 ? `<span class="sidebar-dm-badge">${pendingInvites > 99 ? '99+' : pendingInvites}</span>` : ''}</span>
               <span class="nav-label">Admin</span>
             </a>` : ''}
             ${BILLING_ENABLED ? `<a href="/pricing" class="nav-item upgrade-link${activeSection === 'pricing' ? ' active' : ''}">
-              <span class="nav-icon">&#9733;</span>
+              <span class="nav-icon">&#9733;&#xFE0E;</span>
               <span class="nav-label">Upgrade</span>
             </a>` : ''}
             <a href="/what-we-believe" class="nav-item believe-link${activeSection === 'believe' ? ' active' : ''}">
-              <span class="nav-icon">&#10013;</span>
+              <span class="nav-icon">&#10013;&#xFE0E;</span>
               <span class="nav-label">About</span>
             </a>
             <a href="/copyright" class="nav-item copyright-link">
-              <span class="nav-icon">&#169;</span>
+              <span class="nav-icon">&#169;&#xFE0E;</span>
               <span class="nav-label">Copyright</span>
             </a>
             <a href="/help" class="nav-item help-link${activeSection === 'help' ? ' active' : ''}">
-              <span class="nav-icon">&#9432;</span>
+              <span class="nav-icon">&#9432;&#xFE0E;</span>
               <span class="nav-label">Help</span>
             </a>
             <a href="/logout" class="logout-link">
-              <span class="nav-icon">&#8617;</span>
+              <span class="nav-icon">&#8617;&#xFE0E;</span>
               <span class="nav-label">Logout</span>
             </a>
           </div>
@@ -217,7 +237,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="/js/html-sanitizer.js?v=2"></script>
   <script src="/js/modal.js?v=13"></script>
-  <script src="/js/app.js?v=8"></script>
+  <script src="/js/app.js?v=9"></script>
   <script src="/js/dictionary.js?v=11"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/dm-badge.js?v=3"></script>
