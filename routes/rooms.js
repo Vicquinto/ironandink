@@ -6,6 +6,7 @@ const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
 const { escapeHtml, inlineJson } = require('../lib/html');
 const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
+const access = require('../lib/room-access');
 
 const router     = express.Router();
 const ROOMS_PATH = path.join(__dirname, '../data/rooms.json');
@@ -128,7 +129,7 @@ router.get('/rooms', requireAuth, (req, res) => {
     activeSection: 'rooms',
     title:         'Live Study Rooms',
     content,
-    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=7"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
+    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=8"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
   }));
 });
 
@@ -147,6 +148,23 @@ router.get('/room/:code', requireAuth, (req, res) => {
   const hostUser  = users.find(u => u.id === room.host);
   const hostEmail = hostUser ? hostUser.email : '';
 
+  // Private rooms: only the host, people already in it, and invited members.
+  // Nothing about the room (name, topic, study, chat, people) is shown.
+  if (!access.canEnter(room, userId)) {
+    return res.status(403).send(renderLayout({
+      req,
+      activeSection: 'rooms',
+      title:         'Private room',
+      content: `
+    <div class="page-header">
+      <h2 class="page-title">Live Study Rooms</h2>
+    </div>
+    <p style="font-size:1.05rem;color:#5C1A28;margin:1rem 0 1.25rem;">${escHtml(access.PRIVATE_MSG)}</p>
+    <a class="btn-warm" href="/rooms">Back to Live Rooms</a>`,
+    }));
+  }
+
+  if (!Array.isArray(room.members)) room.members = [];
   if (!room.members.includes(userId)) {
     room.members.push(userId);
     const idx = rooms.findIndex(r => r.code === room.code);
@@ -248,6 +266,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
         });
         setTimeout(function () { window.location.reload(); }, 2000);
       });
+      socket.on('room-removed', function () { window.location.href = '/rooms'; });
       socket.on('room-closed', function () {
         var toast = document.createElement('div');
         toast.className = 'toast-msg';
@@ -333,6 +352,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
       <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1.5rem;">
         <button id="roomExitBtn" style="background:transparent;color:#5C1A28;border:1px solid #5C1A28;border-radius:6px;padding:0.5rem 0.85rem;font-size:0.88rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;letter-spacing:0.02em;">Exit Room</button>
         ${canControl ? `<button id="roomPauseBtn" style="background:#A0845C;color:#fff;border:none;border-radius:6px;padding:0.5rem 0.85rem;font-size:0.88rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;letter-spacing:0.02em;">${(room.status || 'active') === 'paused' ? 'Resume Room' : 'Pause Room'}</button>` : ''}
+        ${isRoomHost && access.isPrivate(room) ? `<button id="roomPeopleBtn" style="background:transparent;color:#5C1A28;border:1px solid #5C1A28;border-radius:6px;padding:0.5rem 0.85rem;font-size:0.88rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;letter-spacing:0.02em;">People</button>` : ''}
         ${canControl ? `<button id="roomDeleteBtn" style="background:#5a0a0a;color:#fff;border:none;border-radius:6px;padding:0.5rem 0.85rem;font-size:0.88rem;cursor:pointer;font-family:'EB Garamond',Georgia,serif;letter-spacing:0.02em;opacity:0.85;">Delete Room</button>` : ''}
       </div>
 
@@ -383,7 +403,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
   <script src="/js/study-badges.js?v=8"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
-  <script src="/js/room.js?v=26"></script>
+  <script src="/js/room.js?v=27"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=1"></script>' : ''}
   <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=95"></script>`,
   }));
 });
@@ -396,10 +416,13 @@ router.post('/api/rooms/:code/save-study', requireAuth, (req, res) => {
   const idx   = rooms.findIndex(r => r.code === code);
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
-  // Showing a study to the room is a host control: the host or an admin.
-  if (rooms[idx].host !== req.session.userId && !getIsAdmin(req)) {
+  // Showing a study to the room is a host control: the host, or an admin who
+  // may read the room (an uninvited admin never handles a private room's study).
+  const isHostS = rooms[idx].host === req.session.userId;
+  if (!isHostS && !(getIsAdmin(req) && access.canRead(rooms[idx], req.session.userId, true))) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
   }
+  if (access.isPaused(rooms[idx])) return res.status(409).json({ success: false, error: access.PAUSED_MSG });
 
   const { topic, content, translation, author } = req.body;
   const study = { topic: topic || '', content: content || '', translation: translation || '' };
@@ -458,9 +481,10 @@ router.post('/api/rooms/:code/chat', requireAuth, (req, res) => {
   // never one sent by the browser. The member's id is saved with the line.
   const room = readRooms().find(r => r.code === code);
   if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
-  if (!Array.isArray(room.members) || !room.members.includes(req.session.userId)) {
+  if (!access.inRoom(room, req.session.userId) || !access.canEnter(room, req.session.userId)) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
   }
+  if (access.isPaused(room)) return res.status(409).json({ success: false, error: access.PAUSED_MSG });
   const sender = readUsers().find(u => u.id === req.session.userId);
 
   // Accept a client-supplied id so the sender's optimistic echo, the live relay
@@ -495,7 +519,7 @@ router.delete('/api/rooms/:code/chat/:id', requireAuth, (req, res) => {
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
 
   const isHost  = rooms[idx].host === req.session.userId;
-  const isAdmin = getIsAdmin(req);
+  const isAdmin = getIsAdmin(req) && access.canRead(rooms[idx], req.session.userId, true);
   if (!isHost && !isAdmin) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
   }
@@ -527,12 +551,17 @@ router.delete('/api/rooms/:code/study', requireAuth, (req, res) => {
   const idx   = rooms.findIndex(r => r.code === code);
 
   if (idx === -1) return res.status(404).json({ success: false, error: 'Room not found.' });
-  if (rooms[idx].host !== req.session.userId) {
+  // Same rule as pausing: the host or any admin. Nothing of the study is sent
+  // back, so an uninvited admin can clear it without seeing it.
+  if (rooms[idx].host !== req.session.userId && !getIsAdmin(req)) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
   }
+  if (access.isPaused(rooms[idx])) return res.status(409).json({ success: false, error: access.PAUSED_MSG });
 
   rooms[idx].study = null;
   writeRooms(rooms);
+  const io = req.app.locals.io;
+  if (io) io.to(code).emit('room-clear-study');
   res.json({ success: true });
 });
 
@@ -572,19 +601,26 @@ router.post('/api/rooms/create', requireAuth, (req, res) => {
     visibility:  visibility === 'private' ? 'private' : 'open',
     studyLevel:  ['foundations', 'journeyman', 'scholar'].includes(studyLevel) ? studyLevel : 'journeyman',
     members:     [userId],
+    invited:     [],
     createdAt:   now,
     status:      'active',
     study:       null,
     chat:        [],
   };
 
+  // The optional invite matches an account by email; the room keeps the
+  // member's id (who may enter a private room), their record gets the notice.
+  const inviteTo = inviteEmail && String(inviteEmail).trim()
+    ? users.find(u => u.email && u.email.toLowerCase() === String(inviteEmail).trim().toLowerCase() && u.id !== userId)
+    : null;
+  if (inviteTo) room.invited.push(inviteTo.id);
+
   rooms.push(room);
   writeRooms(rooms);
 
-  if (inviteEmail && String(inviteEmail).trim()) {
-    const email   = String(inviteEmail).trim().toLowerCase();
-    const invitee = users.find(u => u.email.toLowerCase() === email);
-    if (invitee) {
+  if (inviteTo) {
+    const invitee = inviteTo;
+    {
       if (!Array.isArray(invitee.notifications)) invitee.notifications = [];
       invitee.notifications.push({
         id:        randomUUID(),
@@ -705,12 +741,14 @@ router.get('/api/rooms/list', requireAuth, (req, res) => {
   const io    = req.app.locals.io;
   const userId  = req.session.userId;
   const isAdmin = getIsAdmin(req);
-  const roomsOut = rooms.map(room => {
+  // Private rooms are listed only for the host, people in them and invited
+  // members (admins see them in Admin > Live Rooms instead). A room's chat,
+  // study, members and invitations are only sent to those who may read it.
+  const roomsOut = rooms.filter(room => access.canEnter(room, userId)).map(room => {
     const liveCount = io ? (io.sockets.adapter.rooms.get(room.code)?.size ?? 0) : 0;
     const out = Object.assign({}, room, { liveCount });
-    // A room's chat, study and member list are for its members (and admins).
-    // The Rooms page needs only the card details, which everyone still gets.
-    if (!isAdmin && !(Array.isArray(room.members) && room.members.includes(userId))) {
+    delete out.invited;
+    if (!access.canRead(room, userId, isAdmin)) {
       delete out.chat; delete out.study; delete out.members;
     }
     return out;
@@ -726,7 +764,7 @@ router.get('/api/rooms/:code/members', requireAuth, (req, res) => {
   const room  = rooms.find(r => r.code === code);
 
   if (!room) return res.status(404).json({ success: false, error: 'Room not found.' });
-  if (!(room.members || []).includes(req.session.userId) && !getIsAdmin(req)) {
+  if (!access.canRead(room, req.session.userId, getIsAdmin(req))) {
     return res.status(403).json({ success: false, error: 'Not authorized.' });
   }
 
@@ -742,6 +780,83 @@ router.get('/api/rooms/:code/members', requireAuth, (req, res) => {
   });
 
   res.json({ success: true, members });
+});
+
+// ─── Private room people (host only) ─────────────────────────────────────────
+// GET    /api/rooms/:code/people                 who is in it and who is invited
+// POST   /api/rooms/:code/invite        {email}  invite a member (matched by account)
+// POST   /api/rooms/:code/people/:id/remove      withdraw an invitation, or remove
+//        someone: they lose access at once and their live connection leaves.
+
+function hostRoom(req, res) {
+  const code  = String(req.params.code || '').toUpperCase();
+  const rooms = readRooms();
+  const idx   = rooms.findIndex(r => r.code === code);
+  if (idx === -1) { res.status(404).json({ success: false, error: 'Room not found.' }); return null; }
+  if (rooms[idx].host !== req.session.userId) { res.status(403).json({ success: false, error: 'Not authorized.' }); return null; }
+  if (!access.isPrivate(rooms[idx])) { res.status(400).json({ success: false, error: 'Only private rooms have an invitation list.' }); return null; }
+  return { rooms, idx, room: rooms[idx] };
+}
+
+function peopleOf(room, users) {
+  const name = id => { const u = users.find(x => x.id === id); return u ? u.fullName : 'Former member'; };
+  const inIt = (room.members || []).filter(id => id !== room.host);
+  return {
+    members: inIt.map(id => ({ id, name: name(id) })),
+    invited: (room.invited || []).filter(id => id !== room.host && !inIt.includes(id)).map(id => ({ id, name: name(id) })),
+  };
+}
+
+router.get('/api/rooms/:code/people', requireAuth, (req, res) => {
+  const h = hostRoom(req, res); if (!h) return;
+  res.json(Object.assign({ success: true }, peopleOf(h.room, readUsers())));
+});
+
+router.post('/api/rooms/:code/invite', requireAuth, (req, res) => {
+  const h = hostRoom(req, res); if (!h) return;
+  const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ success: false, error: 'Enter the member\'s email address.' });
+  const users   = readUsers();
+  const invitee = users.find(u => u.email && u.email.toLowerCase() === email);
+  if (!invitee || invitee.isActive === false) return res.status(404).json({ success: false, error: 'No member has that email address.' });
+  if (invitee.id === h.room.host) return res.status(400).json({ success: false, error: 'You are the host of this room.' });
+  if (!Array.isArray(h.room.invited)) h.room.invited = [];
+  if (access.inRoom(h.room, invitee.id) || h.room.invited.includes(invitee.id)) {
+    return res.json(Object.assign({ success: true, already: true }, peopleOf(h.room, users)));
+  }
+  h.room.invited.push(invitee.id);
+  writeRooms(h.rooms);
+  const host = users.find(u => u.id === h.room.host);
+  if (!Array.isArray(invitee.notifications)) invitee.notifications = [];
+  invitee.notifications.push({
+    id: randomUUID(), type: 'room_invite', from: host ? host.fullName : 'Someone',
+    roomCode: h.room.code, roomName: h.room.name, createdAt: new Date().toISOString(), read: false,
+  });
+  writeUsers(users);
+  res.json(Object.assign({ success: true }, peopleOf(h.room, users)));
+});
+
+router.post('/api/rooms/:code/people/:id/remove', requireAuth, (req, res) => {
+  const h = hostRoom(req, res); if (!h) return;
+  const target = String(req.params.id || '');
+  if (target === h.room.host) return res.status(400).json({ success: false, error: 'The host cannot be removed.' });
+  const before = (h.room.members || []).length + (h.room.invited || []).length;
+  h.room.members = (h.room.members || []).filter(id => id !== target);
+  h.room.invited = (h.room.invited || []).filter(id => id !== target);
+  if (h.room.members.length + h.room.invited.length === before) {
+    return res.status(404).json({ success: false, error: 'That person is not in this room.' });
+  }
+  writeRooms(h.rooms);
+  // Their invitation notice for this room goes too.
+  const users = readUsers();
+  const u = users.find(x => x.id === target);
+  if (u && Array.isArray(u.notifications)) {
+    const n = u.notifications.length;
+    u.notifications = u.notifications.filter(x => !(x && x.type === 'room_invite' && x.roomCode === h.room.code));
+    if (u.notifications.length !== n) writeUsers(users);
+  }
+  require('../lib/live').removeFromRoom(req.app, h.room.code, target);
+  res.json(Object.assign({ success: true }, peopleOf(h.room, users)));
 });
 
 // Exposed so server.js's tooltip-broadcast socket handler can persist a shared

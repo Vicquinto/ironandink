@@ -129,6 +129,27 @@
     clearStudy();
   });
 
+  // The server refused something (for now only: "This room is paused.").
+  // Shown once even when the live event and the saved copy are both refused.
+  var lastRefusal = { msg: '', at: 0 };
+  function showRefusal(msg) {
+    if (!msg) return;
+    var now = Date.now();
+    if (msg === lastRefusal.msg && now - lastRefusal.at < 2000) return;
+    lastRefusal = { msg: msg, at: now };
+    showToast(msg, true);
+  }
+  function reportRefusal(r) {
+    if (r && !r.ok) r.json().then(function (d) { if (d && d.error) showRefusal(d.error); }).catch(function () {});
+  }
+  socket.on('room-error', function (data) { showRefusal(data && data.error); });
+
+  // The host removed this member or withdrew their invitation: leave the room.
+  socket.on('room-removed', function () {
+    showToast('The host has removed you from this room.');
+    setTimeout(function () { window.location.href = '/rooms'; }, 1800);
+  });
+
   socket.on('room-chat-message', function (data) {
     appendChatMessage(data.senderName, data.message, data.id);
   });
@@ -229,7 +250,7 @@
               method:  'POST',
               headers: { 'Content-Type': 'application/json' },
               body:    JSON.stringify({ topic: study.topic, content: study.content, translation: study.translation || 'ASV' }),
-            }).catch(function () {});
+            }).then(reportRefusal).catch(function () {});
             libraryPanel.style.display = 'none';
           });
         });
@@ -291,7 +312,7 @@
               method:  'POST',
               headers: { 'Content-Type': 'application/json' },
               body:    JSON.stringify({ topic: study.topic, content: study.content, translation: study.translation || 'ASV', author: study.authorName || 'Unknown' }),
-            }).catch(function () {});
+            }).then(reportRefusal).catch(function () {});
             communityPanel.style.display = 'none';
           });
         });
@@ -461,7 +482,7 @@
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ senderName: senderName, message: msg, id: id }),
-    }).catch(function () {});
+    }).then(reportRefusal).catch(function () {});
   }
 
   function appendChatMessage(sender, message, id) {
@@ -627,7 +648,7 @@
         clearStudy();
         socket.emit('room-clear-study', { roomCode: roomCode });
         fetch('/api/rooms/' + encodeURIComponent(roomCode) + '/study', { method: 'DELETE' })
-          .catch(function () {});
+          .then(reportRefusal).catch(function () {});
         newStudyModal.style.display = 'none';
       });
 

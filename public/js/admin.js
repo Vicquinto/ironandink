@@ -922,6 +922,7 @@
           '<button class="btn-warm admin-room-state-btn" data-code="' + esc(r.code) + '" data-action="' + (paused ? 'resume' : 'pause') + '" style="font-size:0.82rem; padding:6px 14px;">' +
             (paused ? 'Resume Room' : 'Pause Room') +
           '</button>' +
+          '<button class="btn-warm admin-room-clear-btn" data-code="' + esc(r.code) + '" style="font-size:0.82rem; padding:6px 14px;">Clear Study</button>' +
           '<button class="btn-reject admin-room-delete-btn" data-code="' + esc(r.code) + '" style="font-size:0.82rem; padding:6px 14px;">Delete Room</button>' +
         '</div>' +
       '</div>';
@@ -952,6 +953,24 @@
           btn.disabled = false;
           btn.textContent = action === 'pause' ? 'Pause Room' : 'Resume Room';
         }
+      });
+    });
+
+    // Clear Study: same rule as pausing (host or admin). The server sends none
+    // of the study back, so a private room's content is never shown here.
+    adminRoomsList.querySelectorAll('.admin-room-clear-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-code');
+        showConfirm('Clear the study shown in room ' + code + '?', 'Clear Study', async function () {
+          btn.disabled = true;
+          try {
+            var res  = await fetch('/api/rooms/' + encodeURIComponent(code) + '/study', { method: 'DELETE' });
+            var data = await res.json();
+            if (data.success) showToast('Study cleared.');
+            else showToast('Error: ' + (data.error || 'Request failed.'), true);
+          } catch (err) { showToast('Error: ' + err.message, true); }
+          btn.disabled = false;
+        });
       });
     });
 

@@ -154,6 +154,9 @@
           '<option value="private">Private — Invite Only</option>' +
           '<option value="open">Open — Anyone Can Join</option>' +
         '</select>' +
+        '<p id="roomPrivateNote" style="display:none;font-size:0.88rem;color:#5C1A28;line-height:1.5;margin:-0.75rem 0 1.25rem;">' +
+          'Only people you invite can see or enter this room. Iron &amp; Ink admins can see that it exists and can close it, but can\u2019t read it unless you invite them.' +
+        '</p>' +
 
         '<p id="roomsCreateError" style="display:none;color:#c05050;font-size:0.88rem;margin:0 0 0.75rem;"></p>' +
 
@@ -173,12 +176,16 @@
   roomVisibility  = document.getElementById('roomVisibility');
   roomStudyLevel  = document.getElementById('roomStudyLevel');
   createError     = document.getElementById('roomsCreateError');
+  var privateNote = document.getElementById('roomPrivateNote');
+  function syncPrivateNote() { privateNote.style.display = roomVisibility.value === 'private' ? 'block' : 'none'; }
+  roomVisibility.addEventListener('change', syncPrivateNote);
 
   startRoomBtn.addEventListener('click', function () {
     createError.style.display = 'none';
     roomNameInput.value       = '';
     roomInviteEmail.value     = '';
     roomVisibility.value      = 'open';
+    syncPrivateNote();
     roomStudyLevel.value      = window.USER_STUDY_LEVEL || 'journeyman';
     createModal.style.display = 'flex';
     roomNameInput.focus();

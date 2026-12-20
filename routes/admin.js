@@ -256,7 +256,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin.js?v=28"></script>
+<script src="/js/admin.js?v=29"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');
@@ -611,6 +611,8 @@ router.delete('/api/admin/invites/:id', requireAuth, requireAdmin, (req, res) =>
 });
 
 // ─── GET /api/admin/rooms ────────────────────────────────────────────────────
+// That a room exists, its host, date, member count, visibility and status:
+// never its chat, study or who is in it (private rooms are for their members).
 router.get('/api/admin/rooms', requireAuth, requireAdmin, (req, res) => {
   const rooms = readJSON(ROOMS_PATH);
   const users = readJSON(USERS_PATH);
