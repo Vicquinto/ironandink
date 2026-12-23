@@ -2,6 +2,7 @@ const express   = require('express');
 const fs        = require('fs');
 const path      = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, conversation, ours, typed, passage, READER_RULE } = require('../lib/ai-text');
 const rateLimit = require('express-rate-limit');
 const { randomUUID } = require('crypto');
 const { requireAuth, renderLayout } = require('./layout');
@@ -198,7 +199,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=96"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=97"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -537,21 +538,26 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
   // The signed-in member's reading level from Settings (never from the page),
   // whoever's study is open. Its block goes LAST.
   const readingLevel = memberReadingLevel(sessionSettings(req));
-  const systemPrompt = IRON_INK_CORE_PROMPT +
+  const systemPrompt = ours(IRON_INK_CORE_PROMPT +
     '\n\nYou are answering inline questions from a student reading a saved study guide. ' +
     'Be concise and precise — 2–4 sentences for quick questions, more thorough for follow-ups in a chat. ' +
     'Stay within the confessionally Reformed framework at all times.' +
     (geoMaps ? '\n\n' + geo.GEO_RULE : '') +
     (origBlock ? '\n\n' + original.ORIGINAL_RULE + '\n\n' + origBlock.text : '') +
-    '\n\n' + PANEL_READING_LEVEL[readingLevel];
+    '\n\n' + READER_RULE +
+    '\n\n' + PANEL_READING_LEVEL[readingLevel]);
+
+  // What the panel was opened on: the highlighted text and, where the page knows
+  // it, the verses it belongs to (checked in lib/ai-text.js).
+  const about = { selection: req.body.selection, ref: req.body.ref, scripture: req.body.scripture === true };
 
   let messages;
   if (hasHistory) {
-    messages = history;
+    messages = conversation(history, about);
   } else {
-    let content = String(question).trim();
+    let content = typed(String(question).trim());
     if (highlightedText) {
-      content = `I am reading a study on "${studyTopic || 'theology'}" and have selected this passage:\n\n"${String(highlightedText).trim()}"\n\n${content}`;
+      content = `I am reading a study on "${studyTopic || 'theology'}" and have selected this passage:\n\n"${passage(String(highlightedText).trim(), about)}"\n\n${content}`;
     }
     messages = [{ role: 'user', content }];
   }
@@ -567,13 +573,13 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
     const done = await generateCompleteStudy({
       messages,
       continueInstruction: ANSWER_CONTINUE_INSTRUCTION,
-      call: (msgs) => client.messages.create({
+      call: (msgs) => client.messages.create(aiRequest({
         model:         'claude-opus-5-5',
         max_tokens:    PANEL_ANSWER_MAX_TOKENS,
         output_config: { effort: 'low' },
         system:        systemPrompt,
         messages:      msgs,
-      }),
+      })),
       // No member data and no question text in the log.
       onLimit: ({ continuations, restarts, outputTokens }) => {
         console.warn(`[panel-ask] answer reached max_tokens — reading="${readingLevel}" output_tokens=${outputTokens} max_tokens=${PANEL_ANSWER_MAX_TOKENS} continuations_so_far=${continuations} restarts_so_far=${restarts}`);
@@ -607,6 +613,10 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
       const i = err.info || {};
       console.warn(`[panel-ask] INCOMPLETE — not delivered: reason="${err.reason}" reading="${readingLevel}" continuations=${i.continuations} restarts=${i.restarts} output_tokens=${(i.outputTokens || []).join('+')}`);
       return keepAlive.send({ success: false, error: ANSWER_UNFINISHED_MESSAGE });
+    }
+    if (err && err.memberMessage) {
+      console.warn('[panel-ask] not sent: ' + err.message);
+      return keepAlive.send({ success: false, error: err.memberMessage });
     }
     if (err && err.isRefusal) {
       console.error('Inline ask: no text returned — stop_reason: refusal');

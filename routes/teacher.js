@@ -1,5 +1,6 @@
 const express   = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, ours, typed, reply, READER_RULE } = require('../lib/ai-text');
 const fs        = require('fs');
 const path      = require('path');
 const { randomUUID } = require('crypto');
@@ -640,7 +641,7 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=11"></script>
 <script src="/js/teacher-points.js?v=1"></script>
-<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=96"></script>
+<script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=97"></script>
 <script>window.TEACHER_BOOT = ${inlineJson(boot)};</script>
 <script src="/js/teacher.js?v=22"></script>`,
   }));
@@ -843,12 +844,12 @@ router.post('/api/teacher/exchange', requireAuth, aiLimiter, async (req, res) =>
   // after the first; the small LESSON STATE block comes after it, so a change in
   // the lesson's position never invalidates the study cache.
   const systemBlocks = [
-    { type: 'text', text: levelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_TEACHER_PROMPT + opposingNotesFor(kind, study) },
+    { type: 'text', text: ours(levelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_TEACHER_PROMPT + opposingNotesFor(kind, study) + '\n\n' + READER_RULE) },
     {
       type: 'text',
-      text: 'THE STUDY YOU ARE TEACHING\nTitle: ' + study.topic + '\n\n' +
+      text: ours('THE STUDY YOU ARE TEACHING\nTitle: ' + study.topic + '\n\n' +
         'FULL STUDY TEXT (the reader sees this rendered beside the conversation; verse markers in it are filled with real text on their screen). ' +
-        'In a multi-verse quotation, each verse begins with its verse number in superscript (e.g. "¹¹for though the twins…" is verse 11), and the reader sees those numbers too — so you can point them to a verse by number ("look at verse 11"):\n"""\n' +
+        'In a multi-verse quotation, each verse begins with its verse number in superscript (e.g. "¹¹for though the twins…" is verse 11), and the reader sees those numbers too — so you can point them to a verse by number ("look at verse 11"):\n"""\n') +
         study.content + '\n"""',
       cache_control: { type: 'ephemeral' },
     },
@@ -857,10 +858,10 @@ router.post('/api/teacher/exchange', requireAuth, aiLimiter, async (req, res) =>
 
   // API messages — the stored history plus the new turn. The final user turn also
   // carries a cache breakpoint so the growing conversation is cached turn to turn.
-  const history = (session.messages || []).map(m => ({ role: m.role, content: m.content }));
+  const history = (session.messages || []).map(m => ({ role: m.role, content: m.role === 'user' ? typed(m.content) : m.content }));
   const apiMessages = history.concat([{
     role: 'user',
-    content: [{ type: 'text', text: newTurn.content, cache_control: { type: 'ephemeral' } }],
+    content: [{ type: 'text', text: typed(newTurn.content), cache_control: { type: 'ephemeral' } }],
   }]);
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -874,13 +875,13 @@ router.post('/api/teacher/exchange', requireAuth, aiLimiter, async (req, res) =>
   try {
     // Opus 5.5 always thinks and thinking counts toward max_tokens, so the
     // ceiling carries headroom well above these replies.
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model:         'claude-opus-5-5',
       max_tokens:    6000,
       output_config: { effort: 'medium' },
       system:        systemBlocks,
       messages:      apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;
@@ -1069,9 +1070,9 @@ router.post('/api/teacher/review', requireAuth, aiLimiter, async (req, res) => {
 
   const transcriptText = visible
     .map(m => {
-      if (m.role === 'assistant') return 'Teacher: ' + m.content;
+      if (m.role === 'assistant') return 'Teacher: ' + reply(m.content);
       if (m.display) return 'Reader (tapped a button): ' + m.display;
-      return 'Reader: ' + m.content;
+      return 'Reader: ' + typed(m.content);
     })
     .join('\n\n');
   const sectionList = sections.length ? sections.map(s => s.n + '. ' + s.title).join('\n') : '(none)';
@@ -1104,13 +1105,13 @@ router.post('/api/teacher/review', requireAuth, aiLimiter, async (req, res) => {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
   try {
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:         'claude-opus-5-5',
       max_tokens:    6000,
       output_config: { effort: 'medium' },
-      system:        IRON_INK_CORE_PROMPT,
+      system:        ours(IRON_INK_CORE_PROMPT + '\n\n' + READER_RULE),
       messages:      [{ role: 'user', content: userPrompt }],
-    });
+    }));
     // The response can open with (empty) thinking blocks — read text blocks only.
     const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
     if (message.stop_reason === 'refusal' || !text) {

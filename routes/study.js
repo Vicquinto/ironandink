@@ -3,6 +3,7 @@ const { escapeHtml, inlineJson } = require('../lib/html');
 const fs = require('fs');
 const path = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, ours, typed } = require('../lib/ai-text');
 const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
 const { getVersePool } = require('./dashboard'); // reuse the Verse-of-the-Day pool for the patience loading screen
 const { injectWithAttribution, NASB_ATTRIBUTION } = require('../lib/asv');
@@ -350,7 +351,7 @@ router.get('/study', requireAuth, (req, res) => {
     tour: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=43"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=96"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/study.js?v=43"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=97"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
@@ -744,8 +745,8 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
   // terms (or the objection at its strongest), so "a Reformed study guide on
   // this topic" would be the wrong ask.
   const userMessage = resolvedStudyType === 'opposing'
-    ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${topic.trim()}\n\n${scriptureReminder}`
-    : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${topic.trim()}\n\n${scriptureReminder}`;
+    ? `The member has named a view they disagree with, or an objection or hard question raised against the faith, and wants an Opposing Views study of it: ${typed(topic.trim())}\n\n${scriptureReminder}`
+    : `Generate a Reformed theological study guide on the following topic from a biblical and confessional perspective: ${typed(topic.trim())}\n\n${scriptureReminder}`;
   // One ceiling for every study — all types, all levels, Explore, Opposing
   // Views: STUDY_MAX_TOKENS (lib/study-complete.js).
   // Thinking counts toward it. Length is set by the prompts, not by this; it
@@ -786,13 +787,13 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
       const done = await generateCompleteStudy({
         userMessage,
         call: (messages) => {
-          lastStream = client.messages.stream({
+          lastStream = client.messages.stream(aiRequest({
             model:         'claude-opus-5-5',
             max_tokens:    maxTokens,
             output_config: { effort: 'medium' },
-            system:        systemPrompt,
+            system:        ours(systemPrompt),
             messages,
-          });
+          }));
           return lastStream.finalMessage();
         },
         // On Opus 5.5 a safety-classifier decline arrives as HTTP 200 with
@@ -988,16 +989,16 @@ router.post('/api/study/suggest-type', requireAuth, aiLimiter, async (req, res) 
     'The reason must be one short sentence explaining the fit, addressed to the member. ' +
     'No preamble, no explanation outside the JSON, no markdown code fences.';
 
-  const userMessage = `Topic: ${cleanTopic}`;
+  const userMessage = `Topic: ${typed(cleanTopic)}`;
 
   try {
     const client  = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:      'claude-haiku-4-5-20251001',
       max_tokens: 200,
-      system:     systemPrompt,
+      system:     ours(systemPrompt),
       messages: [{ role: 'user', content: userMessage }],
-    });
+    }));
 
     // Read text blocks only rather than content[0] — harmless on Haiku (no
     // thinking requested), and an empty reply parses to null and degrades to

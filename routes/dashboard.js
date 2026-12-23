@@ -3,6 +3,7 @@ const fs        = require('fs');
 const path      = require('path');
 const { escapeHtml, inlineJson } = require('../lib/html');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, ours } = require('../lib/ai-text');
 const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
 const { renderDashboardPanel: renderWhatsNewPanel } = require('./whats-new');
 const { renderDashboardSnapshot: renderStudyMapSnapshot } = require('./study-map');
@@ -313,12 +314,12 @@ Tone: warm but serious. Reformed and confessional.`;
 
   try {
     const client  = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:      'claude-sonnet-4-6',
       max_tokens: 1400,
-      system:     systemPrompt,
-      messages:   [{ role: 'user', content: userPrompt }],
-    });
+      system:     ours(systemPrompt),
+      messages:   [{ role: 'user', content: ours(userPrompt) }],
+    }));
     // Replace {{verse:...}} markers with verified verse text (NASB primary, ASV
     // fallback) before caching/returning; append the Lockman notice if NASB text
     // was injected. The model never writes Scripture.

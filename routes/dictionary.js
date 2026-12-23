@@ -3,6 +3,7 @@ const https     = require('https');
 const fs        = require('fs');
 const path      = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, ours, typed, passage, READER_RULE } = require('../lib/ai-text');
 const { requireAuth } = require('./layout');
 const { aiLimiter }   = require('../middleware/rateLimit');
 const { createJsonStore } = require('../lib/jsonStore');
@@ -84,19 +85,21 @@ const PROMPT_COMMON =
   "Define this single English word in one plain sentence. Just the basic meaning. " +
   "No theology. No philosophy. No examples. One sentence only.\n\n" + SCRIPTURE_RULE + "\n\n" + geo.GEO_RULE;
 
-async function fetchAnthropicDefinition(term, system) {
+// about: null for a term the member typed; else what they highlighted, for passage()
+// in lib/ai-text.js.
+async function fetchAnthropicDefinition(term, system, about) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   // Continued (up to two times) and joined if it reaches the ceiling; throws
   // IncompleteStudyError if it can't finish (lib/study-complete.js).
   const done = await generateCompleteStudy({
-    userMessage: 'Define: ' + term,
+    userMessage: 'Define: ' + (about ? passage(term, about) : typed(term)),
     continueInstruction: ANSWER_CONTINUE_INSTRUCTION,
-    call: (messages) => client.messages.create({
+    call: (messages) => client.messages.create(aiRequest({
       model:      'claude-sonnet-4-6',
       max_tokens: DEFINE_MAX_TOKENS,
-      system,
+      system: ours(system),
       messages,
-    }),
+    })),
     // No member data and no term in the log.
     onLimit: ({ continuations, restarts, outputTokens }) => {
       console.warn(`[Dict] definition reached max_tokens — output_tokens=${outputTokens} max_tokens=${DEFINE_MAX_TOKENS} continuations_so_far=${continuations} restarts_so_far=${restarts}`);
@@ -123,7 +126,7 @@ function readingBlockFor(req) {
 
 // ─── POST /api/dictionary/define ─────────────────────────────────────────────
 router.post('/api/dictionary/define', requireAuth, async (req, res) => {
-  const { term } = req.body;
+  const { term, ref, scripture } = req.body;
   if (!term || !term.trim()) {
     return res.status(400).json({ error: 'Term is required.' });
   }
@@ -161,7 +164,10 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
   // Past Easton's an AI definition may be needed, which can take a while with
   // a continuation: keep the connection alive (lib/keep-alive.js).
   const keepAlive = startKeepAlive(res);
-  keepAlive.send(await defineBeyondEastons(cleanTerm, { readingBlock: readingBlockFor(req) }));
+  keepAlive.send(await defineBeyondEastons(cleanTerm, {
+    readingBlock: readingBlockFor(req),
+    about: req.body.typed === true ? null : { ref, scripture: scripture === true },
+  }));
 });
 
 // ─── After Easton's: the rest of the Define chain ─────────────────────────────
@@ -175,6 +181,8 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
 // Dictionary API answers never reach it, so they cost nothing against a cap.
 // opts.onAIFailed: optional async () => void, called when the AI was asked but
 // gave no definition (so a capped lookup can be given back).
+// opts.about: what the member highlighted (its verses, if the page knows them), or
+// null for a term they typed.
 // opts.readingBlock: the member's reading-level text (PANEL_READING_LEVEL in
 // server.js, chosen by readingBlockFor), appended LAST to the multi-word
 // (theological) prompt. The single-word prompt is unchanged.
@@ -185,7 +193,7 @@ async function defineBeyondEastons(cleanTerm, opts) {
   async function viaAI(system, source, sourceLabel) {
     if (beforeAI && !(await beforeAI())) return { limited: true };
     try {
-      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, system);
+      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, system, opts && opts.about);
       const out = { term: cleanTerm, definition, source, sourceLabel };
       if (map) out.map = map;
       return out;
@@ -198,6 +206,10 @@ async function defineBeyondEastons(cleanTerm, opts) {
         console.warn(`[Dict] INCOMPLETE — not delivered: reason="${err.reason}" continuations=${i.continuations} restarts=${i.restarts} output_tokens=${(i.outputTokens || []).join('+')}`);
         return { error: ANSWER_UNFINISHED_MESSAGE };
       }
+      if (err.memberMessage) {
+        console.warn('[Dict] not sent: ' + err.message);
+        return { error: err.memberMessage };
+      }
       console.error('[Dict] Anthropic error:', err.message);
       return { error: 'Definition unavailable. Try again.' };
     }
@@ -205,7 +217,8 @@ async function defineBeyondEastons(cleanTerm, opts) {
 
   if (isMultiWord(cleanTerm)) {
     const block = opts && opts.readingBlock;
-    return viaAI(block ? PROMPT_THEOLOGICAL + '\n\n' + block : PROMPT_THEOLOGICAL, 'theological', 'Iron & Ink (AI, Reformed context)');
+    const prompt = PROMPT_THEOLOGICAL + '\n\n' + READER_RULE;
+    return viaAI(block ? prompt + '\n\n' + block : prompt, 'theological', 'Iron & Ink (AI, Reformed context)');
   }
 
   // Webster's local index first (falls through if still loading)

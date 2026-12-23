@@ -1,5 +1,6 @@
 const express   = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, ours, typed } = require('../lib/ai-text');
 const fs        = require('fs');
 const path      = require('path');
 const { randomUUID } = require('crypto');
@@ -313,7 +314,7 @@ router.get('/languages/:course/:lessonId', requireAuth, (req, res) => {
     content,
     scripts: `<script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/orig-words.js?v=2"></script>
-<script src="/js/geo-map.js?v=3"></script><script src="/js/library.js?v=96"></script>
+<script src="/js/geo-map.js?v=3"></script><script src="/js/library.js?v=97"></script>
 <script>window.LANG_LESSON_BOOT = ${inlineJson(boot)};</script>
 <script src="/js/lang-lesson.js?v=10"></script>`,
   }));
@@ -448,11 +449,11 @@ router.post('/api/languages/exchange', requireAuth, aiLimiter, async (req, res) 
   // Prompt, then the lesson's materials + learned words (stable per lesson, so
   // cached), as the Teacher does with the study text.
   const systemBlocks = [
-    { type: 'text', text: prompts.IRON_INK_CORE_PROMPT + '\n\n' + teacherPrompt },
-    { type: 'text', text: contextText, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: ours(prompts.IRON_INK_CORE_PROMPT + '\n\n' + teacherPrompt) },
+    { type: 'text', text: ours(contextText), cache_control: { type: 'ephemeral' } },
   ];
-  const history = (session.messages || []).map(m => ({ role: m.role, content: m.content }));
-  const apiMessages = history.concat([{ role: 'user', content: [{ type: 'text', text: newTurn.content, cache_control: { type: 'ephemeral' } }] }]);
+  const history = (session.messages || []).map(m => ({ role: m.role, content: m.role === 'user' ? typed(m.content) : m.content }));
+  const apiMessages = history.concat([{ role: 'user', content: [{ type: 'text', text: typed(newTurn.content), cache_control: { type: 'ephemeral' } }] }]);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -462,13 +463,13 @@ router.post('/api/languages/exchange', requireAuth, aiLimiter, async (req, res) 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   let closed = false;
   try {
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model:         'claude-opus-5-5',
       max_tokens:    6000,
       output_config: { effort: 'medium' },
       system:        systemBlocks,
       messages:      apiMessages,
-    });
+    }));
     req.on('close', () => { closed = true; try { stream.abort(); } catch {} });
 
     // Marker-safe streaming (the Teacher's flush): an in-progress {{verse:…}}

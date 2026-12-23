@@ -1,5 +1,6 @@
 const express    = require('express');
 const Anthropic  = require('@anthropic-ai/sdk');
+const { aiRequest, conversation, ours, typed, draft: draftText, READER_RULE } = require('../lib/ai-text');
 const fs         = require('fs');
 const path       = require('path');
 const { randomUUID } = require('crypto');
@@ -752,7 +753,7 @@ router.post('/api/writing/generate', requireAuth, async (req, res) => {
   };
   const formInstruction = formInstructions[form] || formInstructions.article;
 
-  const systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction;
+  const systemPrompt = ours(studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction + '\n\n' + READER_RULE);
 
   const tierInstructions = {
     1: "The student has chosen FULL SCAFFOLD mode. Produce a structured outline only — introduction, main arguments, objection and answer, doxological conclusion. Do not write any prose body.",
@@ -765,11 +766,11 @@ router.post('/api/writing/generate', requireAuth, async (req, res) => {
 
 The student's answers to the five questions are as follows:
 
-Q1 (Central doctrinal claim): ${answers.q1}
-Q2 (Scripture arguments): ${answers.q2}
-Q3 (Intended reader and tone): ${answers.q3}
-Q4 (Strongest objection and answer): ${answers.q4}
-Q5 (Connection to life and doxology): ${answers.q5}
+Q1 (Central doctrinal claim): ${typed(answers.q1)}
+Q2 (Scripture arguments): ${typed(answers.q2)}
+Q3 (Intended reader and tone): ${typed(answers.q3)}
+Q4 (Strongest objection and answer): ${typed(answers.q4)}
+Q5 (Connection to life and doxology): ${typed(answers.q5)}
 
 Generate the ${tierLabel} now.`;
 
@@ -789,13 +790,13 @@ Generate the ${tierLabel} now.`;
       continueInstruction: WRITING_CONTINUE_INSTRUCTION,
       call: (messages) => {
         if (gone) throw new Error('member left');
-        current = client.messages.stream({
+        current = client.messages.stream(aiRequest({
           model,
           max_tokens:    WRITING_MAX_TOKENS,
           output_config: { effort: 'medium' },
           system:        systemPrompt,
           messages,
-        });
+        }));
         return current.finalMessage();
       },
       onRefusal: (message) => Object.assign(new Error('refusal'), { isRefusal: true, category: message.stop_details && message.stop_details.category }),
@@ -836,13 +837,13 @@ async function streamFullDraft({ res, client, model, effort, systemBlocks, apiMe
         if (closed) throw new Error('member left');
         const kept = messages.length > apiMessages.length ? messages[messages.length - 2].content : '';
         send({ previewReset: kept ? kept + '\n\n' : '' });
-        current = client.messages.stream({
+        current = client.messages.stream(aiRequest({
           model,
           max_tokens:    WRITING_MAX_TOKENS,
           output_config: { effort },
           system:        systemBlocks,
           messages,
-        });
+        }));
         current.on('text', (t) => send({ preview: t }));
         return current.finalMessage();
       },
@@ -898,13 +899,13 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
   };
   const postureInstruction = postureInstructions[tier] || postureInstructions[1];
 
-  const systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction + '\n\n' + postureInstruction;
+  const systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction + '\n\n' + postureInstruction + '\n\n' + READER_RULE;
 
   // System prompt as blocks: the stable part (fixed for the session) carries the
   // cache breakpoint; the article board — sent fresh by the client every turn —
   // goes AFTER it as its own block, so board edits never invalidate the cached
   // prefix. Empty board → no extra block; the prompt is exactly as before.
-  const systemBlocks = [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }];
+  const systemBlocks = [{ type: 'text', text: ours(systemPrompt), cache_control: { type: 'ephemeral' } }];
   const boardText  = typeof articleContent === 'string' ? articleContent.trim() : '';
   const boardTitle = typeof articleTitle   === 'string' ? articleTitle.trim()   : '';
   if (boardText) {
@@ -913,8 +914,8 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
       text: 'CURRENT ARTICLE ON THE BOARD (this is the writer\'s latest text, including their own edits; ' +
         'treat it as the authoritative version, over anything said earlier in the chat).\n' +
         'This gives you sight of the board only. Your role and how much you may write are exactly as instructed above — unchanged.\n\n' +
-        (boardTitle ? 'Title: ' + boardTitle + '\n\n' : '') +
-        '"""\n' + boardText + '\n"""',
+        (boardTitle ? 'Title: ' + typed(boardTitle) + '\n\n' : '') +
+        '"""\n' + draftText(boardText) + '\n"""',
     });
   }
 
@@ -927,13 +928,13 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
     // to the article pane. When absent, the greeting path is exactly as before.
     let openingText;
     if (sourceContent) {
-      openingText = 'The member wants to build a ' + (form || 'article') + ' from an existing study they have already written. Here is that study as source material:\n\n"""\n' + sourceContent + '\n"""\n\nRead it, then greet them warmly and briefly, acknowledge the study by its topic ("' + (sourceTopic || 'this study') + '"), and ask how they would like to shape it into a ' + (form || 'article') + '. Do NOT dump the study back to them — you are transforming it into the new form. Keep the greeting short.';
+      openingText = 'The member wants to build a ' + (form || 'article') + ' from an existing study they have already written. Here is that study as source material:\n\n"""\n' + draftText(sourceContent) + '\n"""\n\nRead it, then greet them warmly and briefly, acknowledge the study by its topic ("' + typed(sourceTopic || 'this study') + '"), and ask how they would like to shape it into a ' + (form || 'article') + '. Do NOT dump the study back to them — you are transforming it into the new form. Keep the greeting short.';
     } else {
       openingText = 'Begin a writing session. The member wants to write a ' + (form || 'article') + '. Greet them warmly and briefly, and ask what is on their heart to write about (or, if they are not sure yet, help them find a direction). Keep it short and inviting.';
     }
     apiMessages = [{ role: 'user', content: openingText }];
   } else {
-    const hist = Array.isArray(messages) ? messages : [];
+    const hist = conversation(messages);
     // No adversarial framing to restate — the history speaks for itself. Guard
     // only against a history that doesn't open on a user turn.
     apiMessages = (hist[0] && hist[0].role === 'user')
@@ -958,13 +959,13 @@ router.post('/api/writing/converse', requireAuth, async (req, res) => {
   let closed = false;
 
   try {
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model,
       max_tokens:    maxTokens,
       output_config: { effort },
       system:        systemBlocks,
       messages:      apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;
@@ -1082,11 +1083,11 @@ router.post('/api/writing/restyle', requireAuth, async (req, res) => {
   };
   const styleInstruction = styleInstructions[style] || IRON_INK_STYLE_WARMER;
 
-  const systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction + '\n\n' + styleInstruction;
+  const systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_WRITING_PROMPT + '\n\n' + formInstruction + '\n\n' + styleInstruction + '\n\n' + READER_RULE;
 
   // One-shot transform — a single user turn carrying the draft to rewrite. No
   // conversation history; the style instruction lives in the system prompt.
-  const apiMessages = [{ role: 'user', content: 'Here is the draft to rewrite:\n\n' + draft }];
+  const apiMessages = [{ role: 'user', content: 'Here is the draft to rewrite:\n\n' + draftText(draft) }];
 
   // Set SSE headers
   res.setHeader('Content-Type', 'text/event-stream');
@@ -1099,13 +1100,13 @@ router.post('/api/writing/restyle', requireAuth, async (req, res) => {
   let closed = false;
 
   try {
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model,
       max_tokens:    RESTYLE_MAX_TOKENS,   // a whole draft, plus always-on thinking
       output_config: { effort: 'medium' },
-      system:        systemPrompt,
+      system:        ours(systemPrompt),
       messages:      apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;
@@ -1226,13 +1227,13 @@ router.post('/api/writing/rewrite', requireAuth, async (req, res) => {
     'length, or emphasis. The Scripture quotation rule still applies in full — you must never write ' +
     'out verse text yourself; emit {{verse:Book Chapter:Verse}} markers only.';
 
-  const systemPrompt = IRON_INK_CORE_PROMPT + '\n\n' + rewriteDirective;
+  const systemPrompt = IRON_INK_CORE_PROMPT + '\n\n' + rewriteDirective + '\n\n' + READER_RULE;
 
   // One-shot transform — a single user turn carrying the instruction and the
   // passage to rewrite. No conversation history.
   const apiMessages = [{
     role: 'user',
-    content: 'Rewrite only the following passage according to the instruction. Return only the rewritten passage.\n\nINSTRUCTION:\n' + instruction + '\n\nPASSAGE:\n' + selection,
+    content: 'Rewrite only the following passage according to the instruction. Return only the rewritten passage.\n\nINSTRUCTION:\n' + typed(instruction) + '\n\nPASSAGE:\n' + draftText(selection),
   }];
 
   // Set SSE headers
@@ -1246,13 +1247,13 @@ router.post('/api/writing/rewrite', requireAuth, async (req, res) => {
   let closed = false;
 
   try {
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model,
       max_tokens:    WRITING_MAX_TOKENS,   // a single passage, plus always-on thinking
       output_config: { effort: 'low' },
-      system:        systemPrompt,
+      system:        ours(systemPrompt),
       messages:      apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;

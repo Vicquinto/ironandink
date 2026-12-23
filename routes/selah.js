@@ -3,6 +3,7 @@ const { escapeHtml, inlineJson } = require('../lib/html');
 const fs             = require('fs');
 const path           = require('path');
 const Anthropic      = require('@anthropic-ai/sdk');
+const { aiRequest, ours, typed } = require('../lib/ai-text');
 const { randomUUID } = require('crypto');
 const { requireAuth, renderLayout } = require('./layout');
 const { injectWithAttribution, SCRIPTURE_RULE } = require('../lib/asv');
@@ -163,12 +164,12 @@ router.post('/api/selah/reflect', requireAuth, async (req, res) => {
 
   try {
     const client  = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:      'claude-sonnet-4-6',
       max_tokens: 500,
-      system:     systemPrompt,
-      messages:   [{ role: 'user', content: String(content).trim() }],
-    });
+      system:     ours(systemPrompt),
+      messages:   [{ role: 'user', content: typed(String(content).trim()) }],
+    }));
     // Replace any {{verse:...}} markers with verified verse text (NASB primary,
     // ASV fallback) and append the Lockman notice when NASB text appears.
     res.json({ success: true, reflection: injectWithAttribution(message.content[0].text) });

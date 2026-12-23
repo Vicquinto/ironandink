@@ -1,5 +1,6 @@
 const express  = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, conversation, ours, typed, reply, READER_RULE } = require('../lib/ai-text');
 const fs        = require('fs');
 const path      = require('path');
 const { randomUUID } = require('crypto');
@@ -294,28 +295,29 @@ router.post('/api/dialogue/exchange', requireAuth, async (req, res) => {
   const position = defenderTopic
     ? 'a skilled, well-informed defender of ' + defenderTopic
     : (isDefender ? 'General Skeptic' : (oneLine(adversarialPosition) || 'General Skeptic'));
-  let systemPrompt = studyLevelInstruction + '\n\n' + IRON_INK_DIALOGUE_PROMPT +
-    '\n\nYou are arguing from the position of: ' + position + '. Every objection you raise is stated as a skilled proponent of that position would state it.';
+  let systemPrompt = ours(studyLevelInstruction + '\n\n' + IRON_INK_DIALOGUE_PROMPT +
+    '\n\nYou are arguing from the position of: ' + position + '. Every objection you raise is stated as a skilled proponent of that position would state it.' +
+    '\n\n' + READER_RULE);
   if (linkedStudyContent) {
     systemPrompt += `\n\nThe student has completed a prior study on this topic. Study guide content for your reference:\n\n${linkedStudyContent}`;
   }
   // After the linked study, which the block refers to ("linked above").
-  if (defenderTopic) systemPrompt += '\n\n' + defenderBlock(defenderTopic);
+  if (defenderTopic) systemPrompt += '\n\n' + ours(defenderBlock(defenderTopic));
 
   // Build API messages — must always start with 'user'
   let apiMessages;
   if (isOpening) {
     apiMessages = [{
       role: 'user',
-      content: `Begin the drill. Topic: "${topic.trim()}".`
+      content: `Begin the drill. Topic: "${typed(topic.trim())}".`
     }];
   } else {
     apiMessages = [
       {
         role: 'user',
-        content: `[Adversarial dialogue session on "${topic.trim()}". Your position: ${position}. The exchange history follows.]`
+        content: typed(`[Adversarial dialogue session on "${topic.trim()}". Your position: ${position}. The exchange history follows.]`)
       },
-      ...messages
+      ...conversation(messages)
     ];
   }
 
@@ -329,12 +331,12 @@ router.post('/api/dialogue/exchange', requireAuth, async (req, res) => {
   let closed = false;
 
   try {
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model:      'claude-opus-4-8',
       max_tokens: 1500,
       system:     systemPrompt,
       messages:   apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;
@@ -445,20 +447,20 @@ router.post('/api/dialogue/gaps', requireAuth, async (req, res) => {
   const { IRON_INK_CORE_PROMPT } = req.app.locals.prompts;
 
   const transcriptText = Array.isArray(transcript)
-    ? transcript.map(m => (m.role === 'assistant' ? 'Adversary' : 'Student') + ': ' + m.content).join('\n\n')
+    ? transcript.map(m => (m.role === 'assistant' ? 'Adversary: ' + reply(m.content) : 'Student: ' + typed(m.content))).join('\n\n')
     : String(transcript || '');
 
-  const userPrompt = `You have just completed an adversarial dialogue session on "${topic}" from the ${adversarialPosition} position. Here is the full transcript:\n\n${transcriptText}\n\nGive the student warm, honest, pastoral feedback in three parts:\n\n1. STRENGTHS — In 1-2 sentences, affirm specifically what the student argued well, defended soundly, or handled rightly. Be genuine and concrete, never flattery. If the student genuinely struggled throughout, stay honest but still find something real to encourage (for example their willingness to engage a hard objection) rather than inventing praise.\n\n2. GROWTH — In 1-2 sentences, identify where the student's answers were weakest or where a challenge went unanswered.\n\n3. NEXT TOPIC — In 5 words or fewer, the single most important topic the student should study next to strengthen their position.\n\nReturn your response in this exact JSON format: { "strengths": "1-2 sentences", "growth": "1-2 sentences", "nextTopic": "topic in 5 words or fewer" }`;
+  const userPrompt = `You have just completed an adversarial dialogue session on "${typed(topic)}" from the ${typed(adversarialPosition)} position. Here is the full transcript:\n\n${transcriptText}\n\nGive the student warm, honest, pastoral feedback in three parts:\n\n1. STRENGTHS — In 1-2 sentences, affirm specifically what the student argued well, defended soundly, or handled rightly. Be genuine and concrete, never flattery. If the student genuinely struggled throughout, stay honest but still find something real to encourage (for example their willingness to engage a hard objection) rather than inventing praise.\n\n2. GROWTH — In 1-2 sentences, identify where the student's answers were weakest or where a challenge went unanswered.\n\n3. NEXT TOPIC — In 5 words or fewer, the single most important topic the student should study next to strengthen their position.\n\nReturn your response in this exact JSON format: { "strengths": "1-2 sentences", "growth": "1-2 sentences", "nextTopic": "topic in 5 words or fewer" }`;
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
   try {
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:      'claude-opus-4-8',
       max_tokens: 400,
-      system:     IRON_INK_CORE_PROMPT,
+      system:     ours(IRON_INK_CORE_PROMPT + '\n\n' + READER_RULE),
       messages:   [{ role: 'user', content: userPrompt }],
-    });
+    }));
 
     const text      = message.content[0].text.trim();
     const jsonMatch = text.match(/\{[\s\S]*\}/);

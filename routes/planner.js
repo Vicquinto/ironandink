@@ -1,5 +1,6 @@
 const express   = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, conversation, ours, typed, reply } = require('../lib/ai-text');
 const fs        = require('fs');
 const path      = require('path');
 const { requireAuth } = require('./layout');
@@ -262,14 +263,14 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
   const systemBlocks = [
     {
       type: 'text',
-      text: IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_PLANNER_PROMPT + '\n\n' + catalogText(),
+      text: ours(IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_PLANNER_PROMPT + '\n\n' + catalogText()),
       cache_control: { type: 'ephemeral' },
     },
-    { type: 'text', text: memberContextText(req) },
+    { type: 'text', text: ours(memberContextText(req)) },
   ];
-  const apiMessages = messages.slice(0, -1).concat([{
+  const apiMessages = conversation(messages.slice(0, -1)).concat([{
     role: 'user',
-    content: [{ type: 'text', text: messages[messages.length - 1].content, cache_control: { type: 'ephemeral' } }],
+    content: [{ type: 'text', text: typed(messages[messages.length - 1].content), cache_control: { type: 'ephemeral' } }],
   }]);
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -283,13 +284,13 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
   try {
     // Opus 5.5 always thinks and thinking counts toward max_tokens, so the
     // ceiling carries headroom well above these short replies.
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(aiRequest({
       model:         'claude-opus-5-5',
       max_tokens:    6000,
       output_config: { effort: 'medium' },
       system:        systemBlocks,
       messages:      apiMessages,
-    });
+    }));
 
     req.on('close', () => {
       closed = true;
@@ -384,12 +385,12 @@ router.post('/api/planner/build', requireAuth, aiLimiter, async (req, res) => {
   }
 
   const transcriptText = messages
-    .map(m => (m.role === 'assistant' ? 'Planner' : 'Member') + ': ' + m.content)
+    .map(m => (m.role === 'assistant' ? 'Planner: ' + reply(m.content) : 'Member: ' + typed(m.content)))
     .join('\n\n');
 
   const userPrompt =
     'Below is a conversation between an Iron & Ink member and the study planner, who helps members plan a study before it is generated.\n\n' +
-    catalogText() + '\n\n' +
+    ours(catalogText()) + '\n\n' +
     'CONVERSATION:\n' + transcriptText + '\n\n' +
     'Work out the study the conversation has arrived at. If it planned a sequence of studies, give each one, in order (2 to 4). If nothing is settled yet, give the ONE study that best fits what the member has said so far.\n' +
     'For each study:\n' +
@@ -401,13 +402,13 @@ router.post('/api/planner/build', requireAuth, aiLimiter, async (req, res) => {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
   try {
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:         'claude-opus-5-5',
       max_tokens:    6000,
       output_config: { effort: 'medium' },
-      system:        IRON_INK_CORE_PROMPT,
+      system:        ours(IRON_INK_CORE_PROMPT),
       messages:      [{ role: 'user', content: userPrompt }],
-    });
+    }));
     // The response can open with (empty) thinking blocks — read text blocks only.
     const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
     if (message.stop_reason === 'refusal' || !text) {

@@ -3360,7 +3360,8 @@
     fetch('/api/dictionary/define', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ term: term }),
+      // What was highlighted goes with its verses, when they are known; a typed word as typed.
+      body:    JSON.stringify(anchored ? { term: term, ref: ucpOrigRef || undefined, scripture: _inScripture } : { term: term, typed: true }),
     })
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -3871,7 +3872,11 @@
       // original: after "Explain this word", the word's position — the server
       // rebuilds its verified data block from that (lib/original.js) for every
       // turn of this conversation. Omitted (undefined) otherwise.
-      body:    JSON.stringify({ history: ucpHistory, geo: ucpGrounded, original: ucpOrigWord || undefined }),
+      // selection, ref, scripture: what was highlighted, the verses it belongs to
+      // when the page knows them, and whether it is on the Scripture page.
+      body:    JSON.stringify({ history: ucpHistory, geo: ucpGrounded, original: ucpOrigWord || undefined,
+        selection: ucpGrounded ? ucpSelection : undefined, ref: (ucpGrounded && ucpOrigRef) || undefined,
+        scripture: ucpGrounded && _inScripture }),
     })
       .then(function (r) { return r.json(); })
       .then(function (data) {

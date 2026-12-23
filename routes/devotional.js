@@ -1,5 +1,6 @@
 const express   = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
+const { aiRequest, conversation, ours, READER_RULE } = require('../lib/ai-text');
 const { requireAuth, renderLayout }  = require('./layout');
 const { getDailyDevotional, getDevotionalArchive } = require('./dashboard');
 const { injectWithAttribution, parseReference, resolve } = require('../lib/asv');
@@ -273,20 +274,21 @@ router.post('/api/devotional/ask', requireAuth, async (req, res) => {
   }
 
   const { IRON_INK_CORE_PROMPT } = req.app.locals.prompts;
-  const systemPrompt = IRON_INK_CORE_PROMPT +
+  const systemPrompt = ours(IRON_INK_CORE_PROMPT +
     '\n\nYou are helping a student reflect on today\'s Reformed daily devotional. ' +
     'Engage thoughtfully with questions about the Scripture passage, exposition, or application. ' +
     'Be precise, pastorally warm, and doctrinally serious. Stay within the confessionally Reformed framework. ' +
-    'Keep responses focused — 3–5 sentences for simple questions, more thorough for deep theological ones.';
+    'Keep responses focused — 3–5 sentences for simple questions, more thorough for deep theological ones.' +
+    '\n\n' + READER_RULE);
 
   try {
     const client  = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const message = await client.messages.create({
+    const message = await client.messages.create(aiRequest({
       model:      'claude-sonnet-4-6',
       max_tokens: 600,
       system:     systemPrompt,
-      messages:   history,
-    });
+      messages:   conversation(history),
+    }));
     // Core-prompt answers quote Scripture via {{verse:...}} markers — insert the
     // verified verse text (NASB primary, ASV fallback) and append the Lockman
     // notice when NASB text appears.
