@@ -248,7 +248,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <script src="/js/dm-widget.js?v=4"></script>
   <script src="/js/notepad.js?v=17"></script>
   ${scripts}
-  <script type="module" src="/js/tour-runner.js?v=16"></script>
+  <script type="module" src="/js/tour-runner.js?v=17"></script>
   <script>
   (function () {
     function updateSidebarFade() {

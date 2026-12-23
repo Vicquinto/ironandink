@@ -10,7 +10,7 @@
  */
 
 import Shepherd from '/js/shepherd.mjs';
-import { TOURS } from '/js/tours.js?v=16';
+import { TOURS } from '/js/tours.js?v=17';
 
 const TOUR = window.__tour || null;
 // Phones, and tablets: anything narrow, or worked mainly by touch.
@@ -197,6 +197,9 @@ function bringIntoView({ el, def }) {
   } else if (SMALL || el.getBoundingClientRect().height > window.innerHeight * 0.6) {
     el.scrollIntoView({ block: 'start' });
     window.scrollBy(0, -64);
+  } else if (def.on === 'top' && window.innerHeight < 600) {   // a short window: leave the room above it for the box
+    el.scrollIntoView({ block: 'end' });
+    window.scrollBy(0, 40);
   } else {
     el.scrollIntoView({ block: 'center' });
   }

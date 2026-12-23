@@ -132,7 +132,7 @@ export const TOURS = {
         // The first verse, or the heading while a chapter is loading.
         target: ['#scriptureBody .scripture-verse', '#scriptureHeading'], on: 'top',
         title: 'Look closer',
-        text: 'Select a verse or phrase below, and a panel opens. There you can look up a word, ask a question or add a note.',
+        text: 'Click at the start of a verse or phrase, hold the button down, and drag to the end. When you let go, a panel opens. There you can look up a word, ask a question or add a note.',
       },
       dictionary,
     ],

@@ -25,7 +25,7 @@ const WHATS_NEW = [
   {
     date:  'December 23, 2026',
     title: 'Mark up your studies',
-    body:  `You can now mark up your saved studies the way you would a book. Select any words, then choose a highlight color, bold or underline. Your marks save by themselves, and only you can see them. To take one off, select the words and choose Erase.`
+    body:  `You can now mark up your saved studies the way you would a book. On a computer, click and drag across any words. On a phone, press and hold a word, then drag the handles. Then choose a highlight color, bold or underline. Your marks save by themselves, and only you can see them. To take one off, select the words again and choose Erase.`
   },
   {
     date:  'December 20, 2026',

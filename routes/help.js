@@ -227,6 +227,9 @@ router.get('/help', requireAuth, (req, res) => {
           <strong>Tours.</strong> Press <strong>Show me around</strong> at the top of a page to see its short tour again. You can skip a tour at any step. Or start one here: <a href="/dashboard?tour=1" style="color:var(--accent);">Dashboard</a>, <a href="/study?tour=1" style="color:var(--accent);">Study</a>, <a href="/library?tour=1" style="color:var(--accent);">Library</a> or <a href="/scripture?tour=1" style="color:var(--accent);">Scripture</a>. On a computer there are also tours of <a href="/dialogue?tour=1" style="color:var(--accent);">Dialogue</a> and <a href="/rooms?tour=1" style="color:var(--accent);">Live Rooms</a>, and of a lesson when you Study with a Teacher.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>How to select words.</strong> On a computer, click at the start of the words, hold the button down, drag to the end, and let go. On a phone, press and hold a word, then drag the handles at each end.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
           <strong>On a phone.</strong> Selecting words doesn&#39;t open the highlight panel, but tapping a word in italics does. In your own studies, selecting words shows a bar for highlighting. Keyboard shortcuts work only on a computer.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
