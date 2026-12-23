@@ -54,6 +54,8 @@ data/*.backup-verse-numbers-*.json
 
 # Study bookmarks (routes/study-bookmarks.js)
 data/study_bookmarks.json
+# Study marks: highlights, bold, underline (routes/study-marks.js)
+data/study_marks.json
 sessions/
 .claude/launch.json
 

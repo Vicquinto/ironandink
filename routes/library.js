@@ -7,6 +7,7 @@ const { randomUUID } = require('crypto');
 const { requireAuth, renderLayout } = require('./layout');
 const notepadRoutes = require('./notepad');
 const { deleteBookmarksForStudy } = require('./study-bookmarks');
+const { deleteMarksForStudy } = require('./study-marks');
 const { sessionsStore, keptStore, deleteKeptLessons, deleteSessions } = require('../lib/teacher-store');
 const { notesStore, deleteStudyNotes } = require('../lib/study-notes');
 const { sharesStore, deleteSharesForStudy } = require('../lib/study-shares');
@@ -507,6 +508,9 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
   // …and every member's bookmark in it (a shared study may have readers' marks).
   deleteBookmarksForStudy(req.params.id, null)
     .catch(err => console.error('Bookmark cascade delete failed:', err.message));
+  // …and the owner's highlights, bold and underline in it.
+  deleteMarksForStudy(req.params.id)
+    .catch(err => console.error('Marks cascade delete failed:', err.message));
 
   res.json({ success: true });
 });
