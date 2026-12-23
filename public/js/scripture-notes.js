@@ -100,6 +100,11 @@
   // is the same passage with a space between verses: what the panel shows and
   // looks up. Only `quote` is ever used as the anchor.
 
+  // In the Old Testament the NASB's "LORD" and "GOD" count as "Lord" and "God", as
+  // they were in the text older notes were saved on (notepad.js, foldNames).
+  var NEW_TESTAMENT = /^(Matthew|Mark|Luke|John|Acts|Romans|Galatians|Ephesians|Philippians|Colossians|Titus|Philemon|Hebrews|James|Jude|Revelation|[123] (Corinthians|Thessalonians|Timothy|Peter|John))$/;
+  function inOldTestament() { return !!cur.book && !NEW_TESTAMENT.test(cur.book); }
+
   function stripNonText(frag) {
     frag.querySelectorAll('.verse-num, .' + MARKER_CLASS).forEach(function (n) { n.remove(); });
     return frag.textContent || '';
@@ -143,7 +148,7 @@
     if (text.length > QUOTE_MAX) return null;   // stored as displayQuote, same cap
 
     var occurrence = (np() && np().occurrenceOf)
-      ? np().occurrenceOf(body, quote, range.startContainer, range.startOffset) : 0;
+      ? np().occurrenceOf(body, quote, range.startContainer, range.startOffset, { foldNames: inOldTestament() }) : 0;
 
     return {
       book:       cur.book,
@@ -211,8 +216,8 @@
     notes.slice().sort(function (a, b) { return a.marker - b.marker; }).forEach(function (n) {
       // looseSpace: a note saved on text spaced differently from today's (the
       // NASB small-caps fix turned "B ehold ," into "Behold,") still finds its
-      // passage. Exact matching is tried first.
-      np().placeMarker(body, n, MARKER_CLASS, { looseSpace: true });
+      // passage. Exact matching is tried first. Capitals never lose a note either.
+      np().placeMarker(body, n, MARKER_CLASS, { looseSpace: true, anyCase: true, foldNames: inOldTestament() });
     });
   }
 

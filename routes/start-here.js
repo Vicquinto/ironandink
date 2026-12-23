@@ -54,7 +54,7 @@ function sendStudy(req, res, { label, content, backHref, backLabel }) {
       <div class="guide-body" id="startHereBody"></div>
     </div>`,
     scripts: `<script src="/js/render-markdown.js?v=2"></script>
-<script src="/js/read-aloud.js?v=1"></script>
+<script src="/js/read-aloud.js?v=2"></script>
 <script src="/js/study-listen.js?v=3"></script>
 <script src="/js/text-size.js?v=1"></script>
 <script>window.START_HERE_BOOT = ${inlineJson({ content })};</script>

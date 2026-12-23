@@ -246,7 +246,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/dm-badge.js?v=3"></script>
   <script src="/js/dm-widget.js?v=4"></script>
-  <script src="/js/notepad.js?v=17"></script>
+  <script src="/js/notepad.js?v=18"></script>
   ${scripts}
   <script type="module" src="/js/tour-runner.js?v=17"></script>
   <script>

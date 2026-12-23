@@ -797,7 +797,8 @@
   // save-time and render-time cannot diverge (the whole cause of the wrong-
   // occurrence bug). `container` MUST be the element passed to injectMarkers for
   // this study (libGuideBody in the Library reader, guideBody on the Study page).
-  function occurrenceOf(container, quote, node, offset) {
+  // opts.foldNames: count as placeMarker does with the same option.
+  function occurrenceOf(container, quote, node, offset, opts) {
     quote = String(quote || '');
     if (!container || !quote || !node) return 0;
     try {
@@ -807,6 +808,10 @@
       // (not re-measured another way), so injected UI or anything else
       // buildCleanText skips can never shift the count again.
       var pointOffset = cleanOffsetOf(container, built.map, node, offset);
+      if (opts && opts.foldNames) {
+        var same = comparable(text, quote);
+        text = same.text; quote = same.quote;
+      }
       // Count only whole occurrences that END at/before the highlight point; the
       // highlighted occurrence itself starts AT the point and must not be counted.
       var count = 0, i = 0;
@@ -836,6 +841,20 @@
     return map.length ? map[map.length - 1].start + map[map.length - 1].len : 0;
   }
 
+  // Scripture chapter notes in the Old Testament (opts.foldNames). The NASB text
+  // there once had "Lord" and "God" where it now has "LORD" and "GOD", so both the
+  // page and the quote are read the old way. A note then finds the same words and
+  // counts the same occurrences whichever text it was saved on, or is shown on. A
+  // quote not found like that (part of a name, "LO") is looked for with capitals
+  // ignored. Every length stays the same, so offsets still fit the page.
+  function foldNames(s) { return s.replace(/\bLORD\b/g, 'Lord').replace(/\bGOD\b/g, 'God'); }
+  function foldCase(s) { return s.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
+  function comparable(text, quote) {
+    var t = foldNames(text), q = foldNames(quote);
+    if (t.indexOf(q) !== -1 || t.replace(/\s+/g, '').indexOf(q.replace(/\s+/g, '')) !== -1) return { text: t, quote: q };
+    return { text: foldCase(text), quote: foldCase(quote) };
+  }
+
   // Whitespace-insensitive fallback: the end offset in `text` of the target-th
   // occurrence of `quote` when all whitespace is ignored on both sides, or -1.
   // Lets a note saved against differently spaced text (the NASB small-caps fix:
@@ -860,8 +879,9 @@
   // className: 'notepad-marker' (default, study notes — opens the notepad on
   // click) or 'scripture-note-marker' (Scripture chapter notes). opts.looseSpace:
   // if the exact quote isn't found, retry ignoring whitespace (Scripture chapter
-  // notes only; study notes keep exact matching). Returns the marker element, or
-  // null when the quote could not be matched.
+  // notes only; study notes keep exact matching). opts.anyCase: if that finds
+  // nothing either, retry ignoring capitals. opts.foldNames: see above. Returns the
+  // marker element, or null when the quote could not be matched.
   function placeMarker(container, note, className, opts) {
     var quote = String(note.quote || '').trim();
     if (!quote) return null;
@@ -873,6 +893,12 @@
 
     var built = buildCleanText(container);
     var text  = built.text;
+    if (opts && opts.foldNames) {
+      var same = comparable(text, quote);
+      text = same.text; quote = same.quote;
+    } else if (opts && opts.anyCase && text.replace(/\s+/g, '').indexOf(quote.replace(/\s+/g, '')) === -1) {
+      text = foldCase(text); quote = foldCase(quote);
+    }
 
     // Find the target-th occurrence of the (possibly multi-word) phrase.
     var from = 0, idx, seen = 0, hit = -1;

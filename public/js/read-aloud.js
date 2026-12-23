@@ -65,6 +65,16 @@
     return out;
   }
 
+  // Words the Bible text prints in capitals, as they should be said: a voice may
+  // spell "LORD", "GOD" or "I AM" out letter by letter. The page is unchanged.
+  function spoken(text) {
+    return String(text)
+      .replace(/\bLORD(['’]?)(S?)\b/g, function (m, q, s) { return 'Lord' + q + s.toLowerCase(); })
+      .replace(/\bGOD(['’]?)(S?)\b/g, function (m, q, s) { return 'God' + q + s.toLowerCase(); })
+      .replace(/\bI AM\b/g, 'I am')
+      .replace(/\bWHO I am\b/g, 'who I am');
+  }
+
   function isEnglish(v) { return /^en([-_]|$)/i.test(v.lang || ''); }
 
   // Only one player speaks at a time (there is one speechSynthesis per page).
@@ -214,7 +224,7 @@
     }
 
     function utter(text) {
-      var u = new global.SpeechSynthesisUtterance(text);
+      var u = new global.SpeechSynthesisUtterance(spoken(text));
       var v = selectedVoice();
       if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
       u.rate = currentRate();
@@ -324,6 +334,7 @@
     supported:    supported,
     createPlayer: createPlayer,
     chunkText:    chunkText,
+    spoken:       spoken,
   };
 
 }(window));
