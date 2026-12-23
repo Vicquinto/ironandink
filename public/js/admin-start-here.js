@@ -6,6 +6,7 @@
   var root = document.getElementById('startHereAdmin');
   if (!root) return;
   var busy = false;
+  var drafts = {};   // wording typed but not saved yet, by passage; kept while the tab is redrawn
 
   function el(tag, className, text) {
     var e = document.createElement(tag);
@@ -46,7 +47,7 @@
   function send(action, body, doneText) {
     if (busy) return;
     busy = true;
-    root.querySelectorAll('button, select').forEach(function (b) { b.disabled = true; });
+    root.querySelectorAll('button, select, textarea').forEach(function (b) { b.disabled = true; });
     request('/api/admin/start-here/' + action, body).then(function (d) {
       busy = false;
       if (d.success) { draw(d.state, doneText ? { text: doneText } : null); return; }
@@ -55,6 +56,63 @@
       busy = false;
       load({ text: 'The connection failed. The list below shows what is stored now.', isError: true });
     });
+  }
+
+  // Saving a wording: a refusal is shown beside the box, which keeps what was typed.
+  function saveWording(studyId, passage, box, note) {
+    if (busy) return;
+    busy = true;
+    var controls = Array.prototype.filter.call(root.querySelectorAll('button, select, textarea'), function (c) { return !c.disabled; });
+    controls.forEach(function (c) { c.disabled = true; });
+    function refuse(text) {
+      busy = false;
+      controls.forEach(function (c) { c.disabled = false; });
+      note.textContent = text;
+    }
+    note.textContent = '';
+    request('/api/admin/start-here/reword', { studyId: studyId, passageId: passage.id, text: box.value }).then(function (d) {
+      if (!d.success) { refuse(d.error || 'Something went wrong. Nothing was saved.'); return; }
+      busy = false;
+      delete drafts[studyId + passage.id];
+      draw(d.state, { text: 'Wording saved for the members’ copy. Your own study is not changed.' });
+    }).catch(function () { refuse('The connection failed. Press “Save wording” again.'); });
+  }
+
+  // One flagged passage: the text from the study, and the box to word it differently.
+  function passageBox(studyId, p) {
+    var box = el('div', 'start-here-wording');
+    box.appendChild(el('p', 'start-here-wording-label', p.whole === 'sentence' ? 'The sentence in your study' : 'The paragraph in your study'));
+    box.appendChild(el('p', 'start-here-wording-text', p.context));
+    if (p.hasQuotation) box.appendChild(el('p', 'start-here-row-meta', 'The Bible quotation in it stays as it is, so the box holds only the words to change.'));
+    var label = el('label', 'start-here-wording-label', 'Wording members will see');
+    var area = el('textarea', 'form-input');
+    var key = studyId + p.id;
+    area.rows = 4;
+    area.maxLength = p.maxLength;
+    area.value = Object.prototype.hasOwnProperty.call(drafts, key) ? drafts[key] : p.text;
+    area.addEventListener('input', function () { drafts[key] = area.value; });
+    label.appendChild(area);
+    box.appendChild(label);
+    var note = el('p', 'start-here-row-check start-here-row-check--bad');
+    note.setAttribute('role', 'alert');
+    box.appendChild(button('btn-warm', 'Save wording', function () { saveWording(studyId, p, area, note); }));
+    box.appendChild(note);
+    return box;
+  }
+  function savedWording(studyId, r) {
+    var box = el('div', 'start-here-wording');
+    if (r.stale) {
+      box.appendChild(el('p', 'start-here-wording-label', 'Saved before the study changed, and not used'));
+    } else {
+      box.appendChild(el('p', 'start-here-wording-label', 'The original in your study'));
+      box.appendChild(el('p', 'start-here-wording-text', r.context));
+      box.appendChild(el('p', 'start-here-wording-label', 'Wording members will see'));
+    }
+    box.appendChild(el('p', 'start-here-wording-text', r.reworded));
+    box.appendChild(button('btn-warm', 'Undo', function () {
+      send('undo-wording', { studyId: studyId, rewordingId: r.id }, 'Undone. The original wording is back.');
+    }));
+    return box;
   }
 
   function drawMessage(m) {
@@ -124,7 +182,7 @@
     }
     row.appendChild(button('btn-warm', 'Check again', function () { load(); }));
     row.appendChild(button('btn-warm', 'Release this account', function () {
-      window.showConfirm('Release this account from Start here?\n\nThe doctrine choices are cleared, and another admin could then take charge. ' +
+      window.showConfirm('Release this account from Start here?\n\nThe doctrine choices and any new wordings not yet published are cleared, and another admin could then take charge. ' +
         'Anything published stays up.', 'Release', function () {
         send('release', { confirm: true }, 'Released. No account is in charge of Start here now.');
       });
@@ -163,10 +221,12 @@
         ? 'Bible quotations: ' + st.check.quotations + ' found, all convert cleanly.' : 'Bible quotations: none in this study.'));
     } else {
       box.appendChild(el('p', 'start-here-row-check start-here-row-check--bad', 'Bible quotations: not ready to publish.'));
-      box.appendChild(list(st.check.problems.map(function (p) {
-        return (p.ref ? p.ref + ': ' : '') + p.reason + (p.start ? ' It starts: “' + p.start + '”' : '');
-      })));
+      st.check.problems.forEach(function (p) {
+        box.appendChild(list([(p.ref ? p.ref + ': ' : '') + p.reason + (p.start && !p.passage ? ' It starts: “' + p.start + '”' : '')]));
+        if (p.passage) box.appendChild(passageBox(st.id, p.passage));
+      });
     }
+    (st.check.rewordings || []).forEach(function (r) { box.appendChild(savedWording(st.id, r)); });
     return box;
   }
 

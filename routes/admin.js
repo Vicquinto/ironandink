@@ -262,7 +262,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin-start-here.js?v=1"></script>
+<script src="/js/admin-start-here.js?v=2"></script>
 <script src="/js/admin.js?v=31"></script>
 <script>
 (function () {

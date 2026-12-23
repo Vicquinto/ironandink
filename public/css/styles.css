@@ -10622,6 +10622,10 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
 .start-here-row-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; }
 .start-here-row-tools select { width: auto; max-width: 100%; }
 .start-here-problems { margin: 6px 0 0 20px; font-size: 0.88rem; line-height: 1.5; color: var(--dark-cream); overflow-wrap: anywhere; }
+.start-here-wording { margin: 10px 0 14px; padding: 12px 14px; border: 1px solid rgba(160,132,92,0.3); border-radius: 4px; }
+.start-here-wording-label { display: block; margin: 0 0 4px; font-size: 0.88rem; color: var(--dark-cream); }
+.start-here-wording-text { margin: 0 0 12px; line-height: 1.6; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.start-here-wording textarea { width: 100%; margin: 4px 0 10px; line-height: 1.6; resize: vertical; }
 .start-here-ready { margin: 20px 0 14px; }
 .start-here-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .start-here-actions button:disabled, .start-here-admin > button:disabled { opacity: 0.5; cursor: not-allowed; }
