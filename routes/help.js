@@ -7,6 +7,7 @@ const { randomUUID } = require('crypto');
 const { sendMail } = require('../lib/mailer');
 const { requireAuth, renderLayout } = require('./layout');
 const { TOUR_PAGES } = require('../lib/tour-pages');
+const startHere = require('../lib/start-here');
 // Reuse the single ADMIN_NOTIFY_EMAIL source of truth from invite.js — no second
 // address constant. (invite.js exports the same env-driven value it uses itself.)
 const { ADMIN_NOTIFY_EMAIL } = require('./invite');
@@ -44,6 +45,11 @@ function writeJSON(p, data) {
   fs.writeFileSync(p, JSON.stringify(data, null, 2));
 }
 
+// Start here is listed only while members can open it.
+function startHerePublished() {
+  try { return startHere.isPublished(); } catch { return false; }
+}
+
 router.get('/help', requireAuth, (req, res) => {
   const content = `
     <div class="help-wrap">
@@ -59,8 +65,28 @@ router.get('/help', requireAuth, (req, res) => {
         <div class="copy-section-heading">The Features</div>
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Dashboard</span>
+            <span class="welcome-feature-desc">Your home page. It shows the verse of the day, the studies you&#39;re working on, and what&#39;s new on the site.</span>
+          </li>${startHerePublished() ? `
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Start here</span>
+            <span class="welcome-feature-desc">Five ready-made studies on the doctrines of grace, to read or listen to. Open them from your Dashboard.</span>
+          </li>` : ''}
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Devotional</span>
+            <span class="welcome-feature-desc">A new devotional each day, with Scripture, explanation, application and prayer. Ask a question about it, press Study this passage to go deeper, or look back at past days.</span>
+          </li>
+          <li class="welcome-feature-item">
             <span class="welcome-feature-name">Study</span>
             <span class="welcome-feature-desc">Generate a structured, confessionally Reformed study on any theological topic, passage, or question, or on a person or event from church history, at your chosen study level and reading level.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Study with a Teacher</span>
+            <span class="welcome-feature-desc">Open a study and choose Study with a Teacher. A teacher takes you through it section by section and answers your questions. Check my understanding asks you a few questions about it.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Listen</span>
+            <span class="welcome-feature-desc">Press Listen at the top of a study to hear it read aloud. While it&#39;s reading, tap a paragraph to jump to it. The button shows only if your browser can read aloud.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Dialogue</span>
@@ -68,35 +94,47 @@ router.get('/help', requireAuth, (req, res) => {
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Writing</span>
-            <span class="welcome-feature-desc">Compose an article, sermon, or letter in your own voice, guided by a few questions. When you&#39;re finished, you can submit it for review, and once approved it&#39;s published to the community.</span>
+            <span class="welcome-feature-desc">Write an article, sermon, letter or teaching guide with a writing companion you talk with as you go. Write it yourself, write it together, or ask for a first draft. When it&#39;s finished, you can submit it for review, and once approved it&#39;s published to the community.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">My Articles</span>
+            <span class="welcome-feature-desc">Your drafts and finished articles. Deleted articles wait here until you restore them or remove them for good.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Library</span>
-            <span class="welcome-feature-desc">Everything you save lives here: your studies, ready to revisit anytime.</span>
+            <span class="welcome-feature-desc">The studies and dialogues you save live here, along with your notes. Filter your studies by tag, rating or status. Archive puts a study away without deleting it.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Study Map</span>
+            <span class="welcome-feature-desc">All your saved studies, arranged by area of theology, by book of the Bible, or by date. Only you can see it.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Scripture</span>
-            <span class="welcome-feature-desc">Read the Bible directly, track your reading progress, and look up any verse.</span>
+            <span class="welcome-feature-desc">Read the Bible, keep notes on a chapter, track your reading, and look things up in the Bible Dictionary.</span>
           </li>
           <li class="welcome-feature-item">
-            <span class="welcome-feature-name">Devotional</span>
-            <span class="welcome-feature-desc">A fresh daily devotional &mdash; Scripture, exposition, application, and prayer &mdash; with an archive of past days to browse.</span>
-          </li>
-          <li class="welcome-feature-item">
-            <span class="welcome-feature-name">Prayer Requests</span>
-            <span class="welcome-feature-desc">Share requests with the community and pray for one another. You may post anonymously if you wish, and mark a prayer answered when the Lord provides.</span>
+            <span class="welcome-feature-name">Languages</span>
+            <span class="welcome-feature-desc">Short lessons that teach you to read biblical Greek and Hebrew, starting with the alphabet.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Selah</span>
-            <span class="welcome-feature-desc">Your private space for prayer, meditation, and journaling before the Lord.</span>
+            <span class="welcome-feature-desc">Your private space for prayer, meditation and journaling. You can ask for an AI reflection on what you wrote. Press Save Entry to keep both.</span>
           </li>
           <li class="welcome-feature-item">
-            <span class="welcome-feature-name">Messaging</span>
-            <span class="welcome-feature-desc">Quietly encourage and correspond with other members one-on-one.</span>
+            <span class="welcome-feature-name">Community</span>
+            <span class="welcome-feature-desc">Read articles and studies shared by other members, and share prayer requests.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Prayer Requests</span>
+            <span class="welcome-feature-desc">In Community, share requests and pray for one another. You may post without your name showing to other members, though the administrators can still see who posted. Mark a prayer answered when the Lord provides.</span>
+          </li>
+          <li class="welcome-feature-item">
+            <span class="welcome-feature-name">Messages</span>
+            <span class="welcome-feature-desc">Write to other members one-on-one, and see who is online.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Live Rooms</span>
-            <span class="welcome-feature-desc">Study together in real time. Host or join a room, and discuss as you go.</span>
+            <span class="welcome-feature-desc">Study together in real time. Start a room or join one with a code, read a study together, and talk in the chat.</span>
           </li>
         </ul>
 
@@ -186,19 +224,43 @@ router.get('/help', requireAuth, (req, res) => {
 
         <div class="copy-section-heading">A Few Things Worth Knowing</div>
         <div class="welcome-highlight-note" style="margin-top:16px;">
-          <strong>The highlight tooltip.</strong> Highlight any word or phrase of text on the page, and a small toolbar appears &mdash; letting you define it, ask a question about it, or look up a related verse, right where you&#39;re reading. You can also pin an answer to keep it handy as you study, or share it into a Live Room&#39;s chat. Press <strong>Ctrl + Alt + T</strong> to bring it up anytime.
+          <strong>Tours.</strong> Press <strong>Show me around</strong> at the top of a page to see its short tour again. You can skip a tour at any step. Or start one here: <a href="/dashboard?tour=1" style="color:var(--accent);">Dashboard</a>, <a href="/study?tour=1" style="color:var(--accent);">Study</a>, <a href="/library?tour=1" style="color:var(--accent);">Library</a> or <a href="/scripture?tour=1" style="color:var(--accent);">Scripture</a>. On a computer there are also tours of <a href="/dialogue?tour=1" style="color:var(--accent);">Dialogue</a> and <a href="/rooms?tour=1" style="color:var(--accent);">Live Rooms</a>, and of a lesson when you Study with a Teacher.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>On a phone.</strong> Selecting words doesn&#39;t open the highlight panel, but tapping a word in italics does. In your own studies, selecting words shows a bar for highlighting. Keyboard shortcuts work only on a computer.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>Choosing a study.</strong> The Study page offers eight kinds of study. Type a topic and press <strong>Suggest a study type</strong> if you&#39;re not sure which to use. <strong>Plan a Study</strong> helps you think an idea through. <strong>Study Ideas</strong> keeps a private list for later.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>The highlight panel.</strong> On a computer, select words in a study, a Bible chapter, a dictionary entry or a Community article, and a panel opens. <strong>Define</strong> explains a word. <strong>Explore</strong> and <strong>Ask</strong> answer your questions. <strong>Verse Lookup</strong> finds a passage, and <strong>Original</strong> shows the Hebrew or Greek behind a verse. In your own studies and in Scripture, you can also add a note. On the Study, Library, Scripture and Community pages, press <strong>Ctrl + Alt + T</strong> to open the panel without selecting anything.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
           <strong>Mark up your studies.</strong> In a study of your own, select any words and choose a highlight color, <strong>B</strong> for bold or <strong>U</strong> for underline. On a computer the choices are in the box that opens; on a phone they are in a bar at the bottom of the screen. Your marks save by themselves, and only you can see them. To take one off, select the words and choose <strong>Erase</strong>.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
-          <strong>Your inbox, anywhere.</strong> Press <strong>Ctrl + Alt + M</strong> to open a floating mini-inbox from any page, so you can read and reply to messages without leaving what you&#39;re doing.
+          <strong>Notes on a study.</strong> On a computer, select words and choose <strong>Add Note</strong>, or press <strong>Ctrl + Alt + N</strong> in an open study.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
-          <strong>Mark My Spot.</strong> While reading Scripture, click a verse number to save your place &mdash; your last marked spot is always waiting when you return.
+          <strong>Save your place in a study.</strong> On a computer, select a word and choose <strong>Mark my place</strong>. Next time you open the study, choose <strong>Go to my place</strong>.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>When you finish a study.</strong> Choose <strong>Mark complete</strong>. You can undo it at any time.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>Save your place in Scripture.</strong> Click or tap a verse number to save your place.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
           <strong>The Bible Dictionary.</strong> On the Scripture page, the <strong>Dictionary</strong> tab opens Easton&#39;s Bible Dictionary (1897). Search for any word or name, or browse A to Z. Tap a Scripture reference in an entry to read the verse, and follow &ldquo;See&rdquo; links to related entries. Easton&#39;s teaching is sound, though some of its archaeology, dates and place identifications are out of date.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>Text size.</strong> Use <strong>A&#8722;</strong>, <strong>A</strong> and <strong>A+</strong> to make the text smaller or larger.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>Your inbox, anywhere.</strong> On a computer, press <strong>Ctrl + Alt + M</strong> to open a floating mini-inbox from any page, so you can read and reply to messages without leaving what you&#39;re doing.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>What&#39;s new.</strong> The latest changes are on your Dashboard. Choose <strong>See all updates</strong> for the full list.
         </div>
 
         <hr class="copy-rule">

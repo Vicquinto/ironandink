@@ -19,6 +19,11 @@
 const WHATS_NEW = [
   {
     date:  'December 23, 2026',
+    title: 'New tours and a fuller Help guide',
+    body:  `The short tours on the main pages have been rewritten to match Iron & Ink as it is today. Press Show me around at the top of a page to take its tour whenever you like. The Help guide has been brought up to date too.`
+  },
+  {
+    date:  'December 23, 2026',
     title: 'Mark up your studies',
     body:  `You can now mark up your saved studies the way you would a book. Select any words, then choose a highlight color, bold or underline. Your marks save by themselves, and only you can see them. To take one off, select the words and choose Erase.`
   },
