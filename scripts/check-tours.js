@@ -7,6 +7,7 @@
 // up a brand-new member with no studies, and builds each tour's page for them,
 // without a server, the internet or AI. It fails if:
 //   - a step points at something that isn't on the page, or is hidden when it opens
+//   - a highlight around neighbours would take in something else between them
 //   - a button named in “quotes” is no longer on the page or in its scripts
 //   - a computer tour isn't 3 or 4 steps, or a phone tour isn't 3
 //   - the tours, their pages and the list in lib/tour-pages.js don't agree, or a
@@ -42,6 +43,15 @@ const PAGES = {
 
 // Buttons a page's script adds, so they aren't in the page the server sends.
 const ADDED_BY_SCRIPT = ['Join Room', 'Show me around'];
+
+// A highlight that runs through to a neighbour: how many things it should take in.
+const NEIGHBOURS = {
+  '#bookSelect': 2,                      // the book and chapter menus
+  '.sm-snap-sub': 2,                     // Currently studying, and what is listed under it
+  '.lib-tab[data-tab="dialogues"]': 2,   // Dialogues and Notes
+  '#filterTag': 3,                       // the tag box and two menus
+  '#filterRating': 2,                    // the two menus
+};
 
 // ── The temporary copy ───────────────────────────────────────────────────────
 function makeCopy() {
@@ -186,9 +196,17 @@ async function main() {
         for (const target of [].concat(step.target)) {
           const found = find(list, target);
           // Or made by one of the page's own scripts, such as the Live Rooms code box.
-          const made = /^#[\w-]+$/.test(target) && scripts.includes('id="' + target.slice(1) + '"');
+          const [, inside, kind, name] = target.match(/^(?:(\S+) )?([#.])([\w-]+)$/) || [];
+          const made = !!name && (!inside || find(list, inside).length > 0) &&
+            new RegExp((kind === '#' ? 'id="' : '(class="|className = \')') + name + '["\' ]').test(scripts);
           if (!found.length && !made) fail(where, 'points at ' + target + ', which is not on the page');
           else if (found.length && found.every(isHidden)) fail(where, 'points at ' + target + ', which is hidden when the page opens');
+        }
+        if (step.through) {   // of a list, only the one the page has
+          const from = find(list, [].concat(step.target)[0])[0], to = [].concat(step.through).map((t) => find(list, t)[0]).find(Boolean);
+          const between = from && to ? list.slice(list.indexOf(from), list.indexOf(to) + 1).filter((el) => el.parent === from.parent) : [];
+          const expected = NEIGHBOURS[[].concat(step.target)[0]];
+          if (!expected || between.length !== expected) fail(where, 'its highlight takes in ' + between.length + ' things, not ' + (expected || 'a number this check knows'));
         }
         const says = step.title + ' ' + step.text;
         if (!step.examples) for (const [, name] of says.matchAll(/“([^”]+)”/g)) {

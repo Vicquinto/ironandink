@@ -10,7 +10,7 @@
  */
 
 import Shepherd from '/js/shepherd.mjs';
-import { TOURS } from '/js/tours.js?v=15';
+import { TOURS } from '/js/tours.js?v=16';
 
 const TOUR = window.__tour || null;
 // Phones, and tablets: anything narrow, or worked mainly by touch.
@@ -34,7 +34,7 @@ function giveUp(err) {
   console.error('[tour]', err);
   try { if (current) current.end(); } catch (_) { /* removed below */ }
   current = null;
-  document.querySelectorAll('.shepherd-element, .shepherd-modal-overlay-container').forEach((el) => el.remove());
+  document.querySelectorAll('.shepherd-element, .shepherd-modal-overlay-container, .tour-frame').forEach((el) => el.remove());
 }
 
 // ── What is showing ──────────────────────────────────────────────────────────
@@ -43,6 +43,19 @@ function isShowing(el) {
 }
 function targetOf(step) {
   return [].concat(step.target).map((s) => document.querySelector(s)).find(isShowing) || null;
+}
+// What a step points at now: its target, and the neighbour it runs through to.
+function partsOf(def) {
+  const from = targetOf(def);
+  const to = from && def.through ? targetOf({ target: def.through }) : null;
+  return [from, to].filter(Boolean);
+}
+// The box around all of them, never past the screen's edge: that would widen the page.
+function around(parts) {
+  const r = parts.map((p) => p.getBoundingClientRect());
+  const left = Math.min(...r.map((q) => q.left)), top = Math.min(...r.map((q) => q.top));
+  const right = Math.min(document.documentElement.clientWidth, Math.max(...r.map((q) => q.right)));
+  return { left, top, width: right - left, height: Math.max(...r.map((q) => q.bottom)) - top };
 }
 // An open menu, dialog or floating panel: a tour never starts on top of one.
 const LAYERS = '[role="dialog"], [aria-modal="true"], [class*="overlay"], [class*="modal"], [class*="popup"], ' +
@@ -77,7 +90,7 @@ async function markSeen() {
 // ── The tour ─────────────────────────────────────────────────────────────────
 function startTour() {
   if (current) return;
-  const steps = STEPS.map((def) => ({ def, el: targetOf(def) })).filter((s) => s.el);
+  const steps = STEPS.map((def) => ({ def, parts: [], el: null })).filter((s) => targetOf(s.def));
   if (!steps.length) return;
 
   const tour = new Shepherd.Tour({
@@ -110,7 +123,46 @@ function startTour() {
     cleanUp.push(() => document.body.classList.remove('tour-room'));
   }
 
-  steps.forEach(({ def, el }, i) => {
+  // Using the thing pointed at ends the tour, so whatever it opens is never
+  // left under the tour's shade.
+  const watched = new Set();
+  const used = safely((e) => {
+    if (over) return;
+    const now = steps.find((s, i) => tour.getCurrentStep() === tour.steps[i]);
+    if (!now || !now.parts.some((p) => p.contains(e.target))) return;
+    const field = e.target.closest && e.target.closest('input, textarea, select');
+    end();
+    if (field) field.focus({ preventScroll: true });   // the tour hands focus back to where it was
+  });
+  cleanUp.push(() => watched.forEach((p) => ['click', 'input'].forEach((type) => p.removeEventListener(type, used))));
+
+  // Finds what a step points at, each time it shows. Two neighbours share one
+  // highlight: an empty frame laid around them, which clicks pass through.
+  const aim = (s) => {
+    const parts = partsOf(s.def);
+    if (!parts.length) return s.el;
+    s.parts = parts;
+    parts.filter((p) => !watched.has(p)).forEach((p) => {
+      watched.add(p);
+      ['click', 'input'].forEach((type) => p.addEventListener(type, used));
+    });
+    if (parts.length === 1) return (s.el = parts[0]);
+    if (!s.frame) {
+      s.frame = document.createElement('div');
+      s.frame.className = 'tour-frame';
+      document.body.appendChild(s.frame);
+      cleanUp.push(() => s.frame.remove());
+    }
+    const box = around(parts);
+    Object.assign(s.frame.style, {
+      left: box.left + window.scrollX + 'px', top: box.top + window.scrollY + 'px',
+      width: box.width + 'px', height: box.height + 'px',
+    });
+    return (s.el = s.frame);
+  };
+
+  steps.forEach((s, i) => {
+    const def = s.def;
     const last = i === steps.length - 1;
     const text = document.createElement('div');
     text.textContent = (i === 0 && def.ifFirst ? def.ifFirst + ' ' : '') + def.text;
@@ -122,35 +174,27 @@ function startTour() {
 
     tour.addStep({
       id: 'tour-' + i, title: def.title, text, buttons,
-      classes: SMALL ? 'tour-docked' : '',
-      attachTo: { element: el, on: def.on || 'bottom' },
+      classes: SMALL ? 'tour-docked' + (def.dock === 'top' ? ' tour-docked-top' : '') : '',
+      attachTo: { element: () => aim(s), on: def.on || 'bottom' },
+      modalOverlayOpeningPadding: def.pad || 0,
       scrollTo: true,
-      scrollToHandler: safely(() => bringIntoView(el)),
-    });
-
-    // Using the thing pointed at ends the tour, so whatever it opens is never
-    // left under the tour's shade.
-    const used = safely((e) => {
-      if (over) return;
-      const field = e.target.closest && e.target.closest('input, textarea, select');
-      end();
-      if (field) field.focus({ preventScroll: true });   // the tour hands focus back to where it was
-    });
-    ['click', 'input'].forEach((type) => {
-      el.addEventListener(type, used);
-      cleanUp.push(() => el.removeEventListener(type, used));
+      scrollToHandler: safely(() => bringIntoView(s)),
     });
   });
 
-  tour.on('show', safely(({ step }) => settle(step)));
+  tour.on('show', safely(({ step }) => settle(step, steps[tour.steps.indexOf(step)])));
   tour.start().catch(giveUp);
   markSeen();
 }
 
 // The target at the middle of a computer screen; near the top on a phone, clear
-// of the bar there and of the box, which sits at the bottom.
-function bringIntoView(el) {
-  if (SMALL || el.getBoundingClientRect().height > window.innerHeight * 0.6) {
+// of the bar there and of the box, which sits at the bottom (or lower down, if
+// the box is at the top).
+function bringIntoView({ el, def }) {
+  if (SMALL && def.dock === 'top') {
+    el.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -window.innerHeight * 0.6);
+  } else if (SMALL || el.getBoundingClientRect().height > window.innerHeight * 0.6) {
     el.scrollIntoView({ block: 'start' });
     window.scrollBy(0, -64);
   } else {
@@ -159,20 +203,32 @@ function bringIntoView(el) {
 }
 
 // Once a step is in place: the box must be whole on the screen, or it moves to
-// the corner. If it isn't there at all, the tour goes.
-function settle(step) {
+// the corner. If it isn't there at all, the tour goes. For as long as the step
+// shows, it follows its target if the page draws that again or moves it.
+function settle(step, s) {
   const started = Date.now();
+  const turn = s.turn = {};
   const look = safely(() => {
-    if (!current || current.tour.getCurrentStep() !== step) return;
+    if (!current || current.tour.getCurrentStep() !== step || s.turn !== turn) return;
     const box = step.el && step.el.getBoundingClientRect();
     const waited = Date.now() - started;
+    if (waited > 150 && hasMoved(s) && (s.moves = (s.moves || 0) + 1) <= 20) { current.tour.show(step.id); return; }
+    if (waited > 2000) { setTimeout(look, 250); return; }   // from here the member may scroll it away
     if (waited > 1500 && !(box && box.width && box.height && isShowing(step.el))) throw new Error('the box did not show');
     if (waited > 150 && box && (box.top < 0 || box.left < 0 || box.right > window.innerWidth + 1 || box.bottom > window.innerHeight + 1)) {
       step.el.classList.add('tour-docked');
     }
-    if (waited < 2000) setTimeout(look, 100);
+    setTimeout(look, 100);
   });
   look();
+}
+function hasMoved(s) {
+  const parts = partsOf(s.def);
+  if (!parts.length) return false;
+  if (parts.length !== s.parts.length || parts.some((p, i) => p !== s.parts[i])) return true;
+  if (parts.length === 1) return false;
+  const now = around(parts), was = s.frame.getBoundingClientRect();
+  return ['left', 'top', 'width', 'height'].some((k) => Math.abs(now[k] - was[k]) > 2);
 }
 
 // ── Show me around ───────────────────────────────────────────────────────────

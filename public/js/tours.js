@@ -7,7 +7,11 @@
  *
  * A step:
  *   target    what it points at. A list means the first one that is showing.
+ *   through   the target runs on to this neighbour, and one highlight takes in both
+ *             (a list as for target)
  *   on        which side of the target the box sits on (computer only)
+ *   dock      'top' puts the box at the top of a phone, for words that say “below”
+ *   pad       extra space around a small target, in pixels
  *   title, text
  *   optional  the target may rightly be missing (Start here when nothing is published)
  *   ifFirst   opening words added when this step turns out to be the first
@@ -24,7 +28,7 @@ const startHere = {
   text: WELCOME + ' These five studies explain the doctrines of grace: how God saves sinners, from beginning to end. You can read them or listen to them.',
 };
 const pickUp = {
-  target: '.sm-snap', on: 'top',
+  target: '.sm-snap-sub', through: ['.sm-snap-more', '.sm-snap-recent', '.sm-snap-empty'], on: 'top',   // the first heading there: Currently studying
   title: 'Pick up where you left off',
   text: 'The studies you’re working on will show here, so you can go straight back to them.',
 };
@@ -45,26 +49,25 @@ const generate = {
   text: 'Press this and your study is written for you. When it’s ready, press “Save to Library” to keep it.',
 };
 
-const library = [
-  {
-    target: '#studyCardsGrid', on: 'bottom',
-    title: 'Your studies live here',
-    text: 'Each study you save will show here. Open one to listen to it, mark it up, or go through it with a teacher.',
-  },
-  {
-    target: '.lib-tabs', on: 'bottom',
-    title: 'Dialogues and notes too',
-    text: 'Use these tabs to find the dialogues you’ve saved and the notes you’ve written.',
-  },
-  {
-    target: '.library-filter-bar', on: 'bottom',
-    title: 'Find a study again',
-    text: 'As your Library grows, use these to show only certain studies, such as the ones you’ve completed.',
-  },
-];
+const yourStudies = {
+  // The first study, or the line that says there are none yet.
+  target: ['#studyCardsGrid .study-card', '#studyCardsGrid .library-empty', '#studyCardsGrid'], on: 'bottom',
+  title: 'Your studies live here',
+  text: 'Each study you save will show here. Open one to listen to it, mark it up, or go through it with a teacher.',
+};
+const libraryTabs = {
+  target: '.lib-tab[data-tab="dialogues"]', through: '.lib-tab[data-tab="notes"]', on: 'bottom',
+  title: 'Dialogues and notes too',
+  text: 'Use these tabs to find the dialogues you’ve saved and the notes you’ve written.',
+};
+const filters = {
+  target: '#filterTag', through: '#filterStatus', on: 'bottom',
+  title: 'Find a study again',
+  text: 'As your Library grows, use these to show only certain studies, such as the ones you’ve completed.',
+};
 
 const passage = {
-  target: '.scripture-nav', on: 'bottom',
+  target: '#bookSelect', through: '#chapterSelect', on: 'bottom',
   title: 'Choose a passage',
   text: 'Pick any book and chapter of the Bible here.',
 };
@@ -94,8 +97,8 @@ export const TOURS = {
     phone: [
       startHere,
       {
-        // The menu itself on a tablet wide enough to show it.
-        target: ['#mobileMenuBtn', '#sidebarNav a[href="/study"]'], ifFirst: WELCOME,
+        // The whole menu on a tablet wide enough to show it.
+        target: ['#mobileMenuBtn', '#sidebarNav'], ifFirst: WELCOME,
         title: 'Make your own study',
         text: 'Everything is in this menu. Open Study to make a study of your own, and Library to find the ones you save.',
       },
@@ -115,13 +118,19 @@ export const TOURS = {
     phone: [topic, kinds, generate],
   },
 
-  library: { computer: library, phone: library },
+  library: {
+    computer: [yourStudies, libraryTabs, filters],
+    // The two menus only: on a phone the tag box is on a line of its own, and one
+    // highlight around all three would take in the Select button too.
+    phone: [yourStudies, libraryTabs, { ...filters, target: '#filterRating' }],
+  },
 
   scripture: {
     computer: [
       passage,
       {
-        target: '#scriptureHeading', on: 'bottom',
+        // The first verse, or the heading while a chapter is loading.
+        target: ['#scriptureBody .scripture-verse', '#scriptureHeading'], on: 'top',
         title: 'Look closer',
         text: 'Select a verse or phrase below, and a panel opens. There you can look up a word, ask a question or add a note.',
       },
@@ -130,7 +139,7 @@ export const TOURS = {
     phone: [
       passage,
       {
-        target: '#scriptureHeading',
+        target: ['#scriptureBody .verse-num', '#scriptureHeading'], dock: 'top', pad: 8,
         title: 'Save your place',
         text: 'Tap a verse number below to save your place. It will be waiting when you come back.',
       },

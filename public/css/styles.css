@@ -6870,6 +6870,9 @@ body {
   transform: none !important;
   width: calc(100% - 24px);
 }
+.shepherd-element.tour-docked-top { inset: calc(12px + env(safe-area-inset-top, 0px)) 12px auto auto !important; }
+/* The highlight around two neighbours: seen only through the shade's opening. */
+.tour-frame { position: absolute; pointer-events: none; }
 body.tour-room::after { content: ''; display: block; height: 70vh; }
 .tour-docked > .shepherd-arrow { display: none; }
 @media (max-width: 768px), (pointer: coarse) {
