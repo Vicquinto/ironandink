@@ -172,6 +172,15 @@
     }
   })();
 
+  // A link may also name the study type (Devotional: ?studyNext=...&studyType=scripture).
+  // Only a type that has a card here counts; anything else leaves the page as it
+  // was. It fills in the page and nothing more: the member clicks Generate.
+  var urlType = new URLSearchParams(window.location.search).get('studyType');
+  if (urlPrefill && urlType && studyTypePicker &&
+      Array.from(studyTypePicker.querySelectorAll('.study-type-option')).some(function (o) { return o.dataset.type === urlType; })) {
+    applyBranchDefaultType(urlType);
+  }
+
   // ── Consume pending branch lineage handed off from the Library (4c) ──────────
   // When a Further-Studies button is clicked in the Library, library.js writes
   // {parentId, rootId, parentTopic, topic} to sessionStorage and navigates here

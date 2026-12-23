@@ -2,7 +2,7 @@ const express   = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const { requireAuth, renderLayout }  = require('./layout');
 const { getDailyDevotional, getDevotionalArchive } = require('./dashboard');
-const { injectWithAttribution } = require('../lib/asv');
+const { injectWithAttribution, parseReference, resolve } = require('../lib/asv');
 const { logEvent } = require('../lib/usageLog');
 const { escapeHtml, inlineJson } = require('../lib/html');
 
@@ -10,11 +10,23 @@ const { escapeHtml, inlineJson } = require('../lib/html');
 
 const router = express.Router();
 
+// Today's passage: the reference on the one verse quotation in the devotional's
+// Scripture section ("> “…” — Romans 8:1-4 (NASB 1995)", lib/asv.js). '' when
+// there is not exactly one, or it is not a real reference: then no button.
+function passageOf(content) {
+  const section = String(content || '').split(/^## /m).find(s => /^Scripture\b/.test(s)) || '';
+  const quotes  = [...section.matchAll(/^[ \t]*> “.*” — ([^()\n]+) \((?:NASB 1995|ASV)\)/gm)];
+  if (quotes.length !== 1) return '';
+  const ref = quotes[0][1].trim();
+  return parseReference(ref) && resolve(ref) ? ref : '';
+}
+
 router.get('/devotional', requireAuth, async (req, res) => {
   const [devotionalContent, archiveEntries] = await Promise.all([
     getDailyDevotional(req),
     Promise.resolve(getDevotionalArchive()),
   ]);
+  const passage = passageOf(devotionalContent);
   const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
   // Log the open only when a real devotional was actually served to the member.
@@ -36,7 +48,8 @@ router.get('/devotional', requireAuth, async (req, res) => {
         <button class="guide-font-btn guide-font-btn-md" id="devotFontReset">A</button>
         <button class="guide-font-btn guide-font-btn-lg" id="devotFontInc">A+</button>
       </div>
-      <div id="devotionalContent" class="devot-content"></div>`
+      <div id="devotionalContent" class="devot-content"></div>${passage ? `
+      <a class="btn-primary" href="/study?studyNext=${encodeURIComponent(passage)}&amp;studyType=scripture">Study this passage</a>` : ''}`
         : `<p class="devot-unavailable">Today's devotional is unavailable. Please try refreshing.</p>`}
     </div>
 
