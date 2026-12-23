@@ -133,6 +133,7 @@
   // These are function declarations, so they are hoisted and safe to reference here.
   var tabLoaders = {
     loadContentStudies: loadContentStudies,
+    loadStartHere:      function () { if (window.IronInkStartHereAdmin) window.IronInkStartHereAdmin.load(); },
     loadInviteRequests: loadInviteRequests,
     loadSentInvites:    loadSentInvites,
     loadAdminRooms:     loadAdminRooms,

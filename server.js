@@ -873,6 +873,7 @@ app.use('/', whatsNewRoutes);
 app.use('/', teacherRoutes);
 app.use('/', studyNotesRoutes);
 app.use('/', studySharesRoutes);
+app.use('/', require('./routes/start-here'));
 app.use('/', languagesRoutes);
 app.use('/', plannerRoutes);
 app.use('/', studyMapRoutes);

@@ -32,6 +32,8 @@ data/dictionary_ai_usage.json
 # Study Notes shared with a member (lib/study-shares.js)
 data/study_note_shares.json
 data/study_share_usage.json
+# Start here: the account in charge and the published copy (lib/start-here.js)
+data/start_here.json
 # Temp files from atomic writes (lib/jsonStore.js) — <store>.<pid>.tmp
 data/*.tmp
 data/study-ideas.json

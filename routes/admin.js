@@ -49,6 +49,7 @@ const ADMIN_TABS = [
   { key: 'pending',     label: 'Pending Submissions', load: null },
   { key: 'published',   label: 'Published Articles',  load: null },
   { key: 'content',     label: 'Content Management',  load: ['loadContentStudies'] },
+  { key: 'startHere',   label: 'Start here',          load: ['loadStartHere'] },
   { key: 'invitations', label: 'Invitations',         load: ['loadInviteRequests', 'loadSentInvites'] },
   { key: 'rooms',       label: 'Live Rooms',          load: ['loadAdminRooms'] },
   { key: 'members',     label: 'Members',             load: ['loadMembers'] },
@@ -136,6 +137,11 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
           <p style="font-size:0.82rem; color:var(--dark-cream); margin-bottom:12px; line-height:1.5;">Reset your own guided tours so the onboarding pop-ups show again as you visit each page. Only affects your account.</p>
           <button class="btn-warm" id="resetMyToursBtn" style="font-size:0.82rem; padding:6px 16px;">Reset my tours</button>
         </div>
+      </div>
+
+      <div id="adminTabStartHere" class="admin-tab-content" style="display:none;">
+        <!-- Drawn by public/js/admin-start-here.js from routes/start-here.js. -->
+        <div id="startHereAdmin" class="start-here-admin"><p class="writing-empty">Loading&#8230;</p></div>
       </div>
 
       <div id="adminTabFeedback" class="admin-tab-content" style="display:none;">
@@ -256,7 +262,8 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
     scripts: `<script>window.ADMIN_TABS = ${inlineJson(ADMIN_TABS)};</script>
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
-<script src="/js/admin.js?v=30"></script>
+<script src="/js/admin-start-here.js?v=1"></script>
+<script src="/js/admin.js?v=31"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');

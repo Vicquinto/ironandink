@@ -6,6 +6,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
 const { renderDashboardPanel: renderWhatsNewPanel } = require('./whats-new');
 const { renderDashboardSnapshot: renderStudyMapSnapshot } = require('./study-map');
+const { renderDashboardCard: renderStartHereCard } = require('./start-here');
 const { injectWithAttribution, resolve, NASB_ATTRIBUTION } = require('../lib/asv');
 
 const router          = express.Router();
@@ -390,6 +391,7 @@ router.get('/dashboard', requireAuth, (req, res) => {
       <h2 class="page-title" id="greeting">Good day, ${escapeHtml(firstName)}.</h2>
       <p class="page-subtitle">May your study be fruitful to the glory of God.</p>
     </div>
+    ${renderStartHereCard()}
 
     <div class="verse-card">
       <div class="verse-label">Verse of the Day</div>
