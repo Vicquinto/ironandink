@@ -188,6 +188,9 @@ router.get('/help', requireAuth, (req, res) => {
           <strong>The highlight tooltip.</strong> Highlight any word or phrase of text on the page, and a small toolbar appears &mdash; letting you define it, ask a question about it, or look up a related verse, right where you&#39;re reading. You can also pin an answer to keep it handy as you study, or share it into a Live Room&#39;s chat. Press <strong>Ctrl + Alt + T</strong> to bring it up anytime.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">
+          <strong>Mark up your studies.</strong> In a study of your own, select any words and choose a highlight color, <strong>B</strong> for bold or <strong>U</strong> for underline. On a computer the choices are in the box that opens; on a phone they are in a bar at the bottom of the screen. Your marks save by themselves, and only you can see them. To take one off, select the words and choose <strong>Erase</strong>.
+        </div>
+        <div class="welcome-highlight-note" style="margin-top:12px;">
           <strong>Your inbox, anywhere.</strong> Press <strong>Ctrl + Alt + M</strong> to open a floating mini-inbox from any page, so you can read and reply to messages without leaving what you&#39;re doing.
         </div>
         <div class="welcome-highlight-note" style="margin-top:12px;">

@@ -1020,6 +1020,8 @@
     startAnchoredNote: startAnchoredNote,
     saveLookupNote:    saveLookupNote,
     injectMarkers:     injectMarkers,
+    // Shared with the study marks (study-marks.js): one rule for what is text.
+    buildCleanText:    buildCleanText,
     occurrenceOf:      occurrenceOf,
     // The highlight's text as anchoring sees it (injected UI, markers and
     // verse numbers left out), or null when none are in the range.

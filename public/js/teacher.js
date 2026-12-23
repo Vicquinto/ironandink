@@ -161,6 +161,7 @@
       window.__notepad.setStudy(BOOT.studyId, BOOT.topic);
       window.__notepad.injectMarkers(studyBody, BOOT.studyId);
     }
+    if (window.IronInkStudyMarks) window.IronInkStudyMarks.attach(studyBody, BOOT.studyId);
   }
 
   function scrollToSection(n) {

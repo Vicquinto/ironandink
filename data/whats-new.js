@@ -18,6 +18,11 @@
 
 const WHATS_NEW = [
   {
+    date:  'December 23, 2026',
+    title: 'Mark up your studies',
+    body:  `You can now mark up your saved studies the way you would a book. Select any words, then choose a highlight color, bold or underline. Your marks save by themselves, and only you can see them. To take one off, select the words and choose Erase.`
+  },
+  {
     date:  'December 20, 2026',
     title: 'Study length at a glance',
     body:  `Every study now shows how long it is, for example "2,956 words · about 15 min read". You'll see it beside a study's other labels when you open it, and on the study cards in your Library and in Community. It counts the words you actually read, Scripture included, and works for every study you've already saved too.`

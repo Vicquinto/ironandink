@@ -734,6 +734,8 @@
       window.__notepad.setStudy(study.id, study.topic);
       window.__notepad.injectMarkers(libGuideBody, study.id);
     }
+    // The member's own highlights, bold and underline (study-marks.js).
+    if (window.IronInkStudyMarks) window.IronInkStudyMarks.attach(libGuideBody, study.id);
   }
 
   function backToLibrary() {
@@ -748,6 +750,7 @@
     window.__notepadStudy = null;
     window.__notepadRerenderMarkers = null;
     if (window.__notepad) window.__notepad.clearStudy();
+    if (window.IronInkStudyMarks) window.IronInkStudyMarks.detach();
   }
 
   var libBackBtn = document.getElementById('libBackBtn');
@@ -2247,7 +2250,10 @@
     } else {
       var range  = sel.getRangeAt(0);
       selText = selectionTextWithoutNumbers(sel, range).trim();
-      if (!selText || selText.length < 4) return;
+      // Short words ("God", "sin") open the panel only in the member's own study,
+      // where they can be marked.
+      var ownStudy = !!(window.IronInkStudyMarks && window.IronInkStudyMarks.owns(range.startContainer));
+      if (!selText || selText.length < (ownStudy ? 2 : 4)) return;
       rect       = range.getBoundingClientRect();
       startNode  = range.startContainer;   // where the highlight begins (Mark my place)
       // Normalize text node → parent element: text nodes inside <em>/<i> and other
@@ -2276,6 +2282,14 @@
     // anchored at the start of this highlight. Never in Scripture.
     var bmCtrl = (!ctx.inScripture && window.IronInkStudyBookmark) ? window.IronInkStudyBookmark.forNode(startNode) : null;
     ctx.bookmark = bmCtrl ? { ctrl: bmCtrl, node: startNode } : null;
+    // The member's own open study can be marked: these exact words, or the italic
+    // term that was clicked (study-marks.js).
+    ctx.marks = null;
+    if (window.IronInkStudyMarks) {
+      var markRange = range;
+      if (emTarget) { markRange = document.createRange(); markRange.selectNodeContents(emTarget); }
+      ctx.marks = window.IronInkStudyMarks.capture(markRange);
+    }
     // Original tab: the Bible reference this highlight belongs to, if any — the
     // highlighted verse(s) on the Scripture page, or the verse quotation the
     // highlight sits in inside a study. null → the tab offers a reference box.
@@ -2948,6 +2962,9 @@
       '<div class="ucp-context" style="display:none;">' +
         '<div class="ucp-selection"></div>' +
       '</div>' +
+      // Highlight colors, bold, underline, erase (study-marks.js): only for words
+      // in the member's own open study.
+      '<div class="ucp-marks" role="group" aria-label="Mark these words" style="display:none;"></div>' +
       // Action row — present in BOTH modes. Buttons operate on the target text
       // decided by the trigger: the original selection when grounded, the typed
       // input when ungrounded (see ucpActionText).
@@ -3069,6 +3086,7 @@
     ucpScriptureAnchor = (ctx && ctx.scriptureAnchor) || null;
     ucpBookmark = (ctx && ctx.bookmark) || null;
     ucpOrigRef  = (ctx && ctx.origRef) || null;
+    ucpShowMarks(ctx && ctx.marks);
 
     ucpResetConversation();
     ucpEl.querySelector('.ucp-context').style.display = '';
@@ -3093,12 +3111,22 @@
     ucpScriptureAnchor = null;
     ucpBookmark        = null;   // Ctrl+Alt+T never marks a place
     ucpOrigRef         = null;   // Original uses the typed reference (or its box)
+    ucpShowMarks(null);          // nothing is selected to mark
 
     ucpResetConversation();
     ucpEl.querySelector('.ucp-context').style.display = 'none';
     ucpUpdateNoteBtn();
     centerUnifiedPanel();
     setTimeout(function () { ucpEl.querySelector('.ucp-input').focus(); }, 40);
+  }
+
+  // The marking row, for the words this panel was opened on. Choosing one closes
+  // the panel, so the mark can be seen.
+  function ucpShowMarks(sel) {
+    var box = ucpEl.querySelector('.ucp-marks');
+    box.style.display = sel ? '' : 'none';
+    if (sel) window.IronInkStudyMarks.fillControls(box, sel, closeUnifiedPanel);
+    else box.textContent = '';
   }
 
   function closeUnifiedPanel() {
@@ -3447,6 +3475,15 @@
   // narrow the range to the verses the highlight actually covers.
   var QUOTE_REF_END_RE = /—\s*((?:[1-3]\s?)?[A-Za-z][A-Za-z .]*?\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?)\s*(?:\([^)]*\))?\s*$/;
   var QUOTE_REF_NEXT_RE = /^\s*—\s*((?:[1-3]\s?)?[A-Za-z][A-Za-z .]*?\s\d+\s*:\s*\d+(?:\s*[-–]\s*\d+)?)/;
+  // The study text that follows `el` in its line, read across any marks
+  // (study-marks.js) and without note markers.
+  function textAfter(el) {
+    var r = document.createRange();
+    r.selectNodeContents(el.parentNode);
+    r.setStartAfter(el);
+    var t = (window.__notepad && window.__notepad.cleanRangeText) ? window.__notepad.cleanRangeText(r) : null;
+    return t != null ? t : r.toString();
+  }
   function quotationRefAt(node, range) {
     try {
       var el = node && (node.nodeType === 3 ? node.parentElement : node);
@@ -3459,8 +3496,7 @@
       }
       if (!container) {
         var em = el.closest('em, i');
-        var next = em && em.nextSibling;
-        var after = next && next.nodeType === 3 ? next.nodeValue : '';
+        var after = em ? textAfter(em) : '';
         m = after.match(QUOTE_REF_NEXT_RE);
         if (em && m && /^\s*“/.test(em.textContent || '')) { container = em; refText = m[1]; }
       }

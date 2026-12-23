@@ -980,6 +980,9 @@
           completion: { completedAt: null, canChange: true },
         });
       }
+      // Highlights, bold and underline: not saved yet, so the first mark asks to
+      // save the study (study-marks.js).
+      if (window.IronInkStudyMarks) window.IronInkStudyMarks.attach(guideBody, null);
       showState('guide');
       studyGenerated = true;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1125,6 +1128,7 @@
       window.__notepad.setStudy(study.id, study.topic);
       window.__notepad.injectMarkers(guideBody, study.id);
     }
+    if (window.IronInkStudyMarks) window.IronInkStudyMarks.setId(guideBody, study.id);
   }
 
   window.__ironStudyDraft = {
