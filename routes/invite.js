@@ -8,6 +8,7 @@ const { sendMail } = require('../lib/mailer');
 // admin approve button uses. The submit handler auto-invites through this so the
 // two paths can never drift. See lib/invites.js.
 const { createAndSendInvite, findActiveInvite } = require('../lib/invites');
+const { unseenTours } = require('../lib/tour-pages');
 
 const router = express.Router();
 
@@ -838,10 +839,9 @@ router.post('/api/register', async (req, res) => {
         translation: translation || 'NASB 1995',
         tradition,
       },
-      // Explicit false flags for every guided-tour page so first-time tours
-      // actually fire. Mirrors VALID_TOUR_PAGES in routes/help.js and the
-      // init in the setup-password flow (routes/auth.js) — keep in sync.
-      toursSeen: { study: false, scripture: false, selah: false, rooms: false, library: false, dialogue: false, writing: false, teacher: false },
+      // Every guided tour not yet seen, so each starts by itself (lib/tour-pages.js;
+      // the setup-password flow in routes/auth.js does the same).
+      toursSeen: unseenTours(),
       stats:     {},
       // When this member ticked "I am 18 or older, and I agree to the Terms and
       // Privacy Policy." Only new accounts carry it; existing accounts are unchanged.

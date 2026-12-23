@@ -530,6 +530,9 @@
         var r    = await fetch('/api/admin/reset-my-tours', { method: 'POST' });
         var data = await r.json();
         if (data.success) {
+          // Tours this browser remembers as seen because a save failed (tour-runner.js).
+          Object.keys(localStorage).filter(function (k) { return k.indexOf('ironink_tour_seen_') === 0; })
+            .forEach(function (k) { localStorage.removeItem(k); });
           showToast("Tours reset — they'll show again as you visit each page.");
         } else {
           showToast('Reset failed: ' + (data.error || 'Unknown error.'), true);

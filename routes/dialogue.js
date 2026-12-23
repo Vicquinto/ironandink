@@ -245,6 +245,7 @@ router.get('/dialogue', requireAuth, (req, res) => {
   res.send(renderLayout({
     req,
     activeSection: 'dialogue',
+    tour: 'dialogue',
     title: 'Dialogue',
     content,
     scripts: '<script src="/js/text-size.js?v=1"></script><script src="/js/dialogue.js?v=4"></script>',

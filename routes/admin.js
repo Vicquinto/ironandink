@@ -7,6 +7,7 @@ const { requireAuth, renderLayout, getIsAdmin, isAdminRecord } = require('./layo
 const { sanitizeArticleHtml } = require('../lib/articleHtml');
 const { appBaseUrl } = require('../lib/baseUrl');
 const { escapeHtml, inlineJson } = require('../lib/html');
+const { unseenTours } = require('../lib/tour-pages');
 const { listDevotionals, deleteDevotional, clearAllDevotionals } = require('./dashboard');
 const { readEvents, writeEvents } = require('../lib/usageLog');
 // Invite provisioning (create record + email link) lives in one shared module so
@@ -263,7 +264,7 @@ router.get('/admin', requireAuth, requireAdmin, (req, res) => {
 <script src="/js/study-badges.js?v=8"></script>
 <script src="/js/article-html.js?v=2"></script>
 <script src="/js/admin-start-here.js?v=2"></script>
-<script src="/js/admin.js?v=31"></script>
+<script src="/js/admin.js?v=32"></script>
 <script>
 (function () {
   var form     = document.getElementById('directInviteForm');
@@ -872,25 +873,18 @@ router.post('/api/admin/members/:id/uncomp', requireAuth, requireAdmin, (req, re
 // ─── POST /api/admin/reset-my-tours ──────────────────────────────────────────
 // Testing utility: resets ONLY the currently-logged-in admin's toursSeen flags
 // back to all-false, so every guided tour fires again on their next visit.
-// Touches nothing but this one user's toursSeen. Valid pages come from help.js's
-// VALID_TOUR_PAGES so the list stays in sync (required lazily; require() is
-// cached, and this avoids any module load-order fragility).
+// (the Dashboard's too, whether or not they have saved studies). Touches nothing
+// but this one user's toursSeen.
 router.post('/api/admin/reset-my-tours', requireAuth, requireAdmin, (req, res) => {
   try {
-    const { VALID_TOUR_PAGES } = require('./help');
-    const pages = Array.isArray(VALID_TOUR_PAGES) ? VALID_TOUR_PAGES : [];
-
     const users = readJSON(USERS_PATH);
     const idx   = users.findIndex(u => u.id === req.session.userId);
     if (idx === -1) return res.status(404).json({ success: false, error: 'User not found.' });
 
-    // Rebuild toursSeen as all-false for every valid tour page — this user only.
-    const toursSeen = {};
-    pages.forEach(p => { toursSeen[p] = false; });
-    users[idx].toursSeen = toursSeen;
+    users[idx].toursSeen = unseenTours();
 
     writeJSON(USERS_PATH, users);
-    res.json({ success: true, pages });
+    res.json({ success: true });
   } catch (err) {
     console.error('[reset-my-tours]', err.message);
     res.status(500).json({ success: false, error: 'Could not reset tours.' });

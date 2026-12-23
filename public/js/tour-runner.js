@@ -1,86 +1,221 @@
 /**
- * Tour engine. Reads window.__currentPage and window.__toursSeen,
- * then starts the matching Shepherd.js tour if this page hasn't been seen.
+ * Shows the guided tours (public/js/tours.js) with Shepherd.js.
+ *
+ * window.__tour (routes/layout.js) is null on a page without a tour, or
+ *   { page, start }   start: it may begin by itself on this visit
+ *                     (decided on the server, lib/tour-pages.js).
+ *
+ * Tours are an extra. Anything that goes wrong here takes the tour off the
+ * page and leaves the page working: every entry point runs through safely().
  */
 
 import Shepherd from '/js/shepherd.mjs';
-import { TOURS } from '/js/tours.js?v=14';
+import { TOURS } from '/js/tours.js?v=15';
 
-const PAGE       = window.__currentPage;
-const TOURS_SEEN = window.__toursSeen || {};
+const TOUR = window.__tour || null;
+// Phones, and tablets: anything narrow, or worked mainly by touch.
+const SMALL = window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
+const STEPS = TOUR && TOURS[TOUR.page] ? (SMALL ? TOURS[TOUR.page].phone : TOURS[TOUR.page].computer) : null;
 
-// Show the tour UNLESS this page has been explicitly marked seen (=== true).
-// A missing/undefined flag means "not seen yet" -> show it, so any code path
-// that forgets to initialize toursSeen can't silently suppress the tour.
-if (TOURS[PAGE] && TOURS_SEEN[PAGE] !== true) {
-  // Delay so page-specific scripts finish rendering dynamic content.
-  setTimeout(startTour, 800);
+let current = null;   // the tour now showing: { tour, end }
+
+function safely(fn) {
+  return function () {
+    try {
+      const r = fn.apply(this, arguments);
+      if (r && r.catch) r.catch(giveUp);
+      return r;
+    } catch (err) { giveUp(err); }
+  };
 }
 
-async function markSeen(page) {
+// Something failed: nothing of the tour may stay behind and block the page.
+function giveUp(err) {
+  console.error('[tour]', err);
+  try { if (current) current.end(); } catch (_) { /* removed below */ }
+  current = null;
+  document.querySelectorAll('.shepherd-element, .shepherd-modal-overlay-container').forEach((el) => el.remove());
+}
+
+// ── What is showing ──────────────────────────────────────────────────────────
+function isShowing(el) {
+  return !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+}
+function targetOf(step) {
+  return [].concat(step.target).map((s) => document.querySelector(s)).find(isShowing) || null;
+}
+// An open menu, dialog or floating panel: a tour never starts on top of one.
+const LAYERS = '[role="dialog"], [aria-modal="true"], [class*="overlay"], [class*="modal"], [class*="popup"], ' +
+  '.sidebar-backdrop, .unified-convo-panel, .ask-ai-panel, .dm-widget, .notepad-widget';
+function somethingIsOpen() {
+  return Array.from(document.querySelectorAll(LAYERS)).some((el) =>
+    !el.closest('.shepherd-element, .shepherd-modal-overlay-container') &&
+    isShowing(el) && getComputedStyle(el).position === 'fixed');
+}
+
+// ── Seen ─────────────────────────────────────────────────────────────────────
+// Saved to the member's account as soon as the first step shows, so leaving
+// partway doesn't bring the tour back. If that fails, this browser remembers,
+// and the save is tried again on the next visit.
+const UNSAVED_KEY = TOUR ? 'ironink_tour_seen_' + (window.__currentUserId || '') + '_' + TOUR.page : '';
+function remembered() { try { return localStorage.getItem(UNSAVED_KEY) === '1'; } catch (_) { return false; } }
+function remember(on) {
+  try { if (on) localStorage.setItem(UNSAVED_KEY, '1'); else localStorage.removeItem(UNSAVED_KEY); } catch (_) { /* no storage */ }
+}
+async function markSeen() {
+  remember(true);
   try {
-    await fetch('/api/tour-seen', {
-      method:  'POST',
+    const r = await fetch('/api/tour-seen', {
+      method: 'POST', keepalive: true,
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ page }),
+      body: JSON.stringify({ page: TOUR.page }),
     });
-  } catch (_) { /* best effort */ }
+    if (r.ok && (await r.json()).success) remember(false);
+  } catch (_) { /* remembered in this browser */ }
 }
 
-const BUTTON_DEFS = {
-  skip: (tour) => ({
-    text:    'Skip tour',
-    classes: 'shepherd-btn-skip',
-    action() { tour.cancel(); },
-  }),
-  back: (tour) => ({
-    text:    'Back',
-    classes: 'shepherd-btn-back',
-    action() { tour.back(); },
-  }),
-  next: (tour) => ({
-    text:    'Next',
-    classes: 'shepherd-btn-next',
-    action() { tour.next(); },
-  }),
-  finish: (tour) => ({
-    text:    'Got it',
-    classes: 'shepherd-btn-finish',
-    action() { tour.complete(); },
-  }),
-};
-
+// ── The tour ─────────────────────────────────────────────────────────────────
 function startTour() {
-  const steps = TOURS[PAGE];
-  if (!steps || steps.length === 0) return;
+  if (current) return;
+  const steps = STEPS.map((def) => ({ def, el: targetOf(def) })).filter((s) => s.el);
+  if (!steps.length) return;
 
   const tour = new Shepherd.Tour({
     useModalOverlay: true,
-    defaultStepOptions: {
-      scrollTo:   { behavior: 'smooth', block: 'center' },
-      cancelIcon: { enabled: true, label: 'Skip tour' },
-      classes:    'iron-ink-tour-step',
-    },
+    keyboardNavigation: false,   // the arrow keys belong to the box being pointed at
+    defaultStepOptions: { cancelIcon: { enabled: true, label: 'Skip tour' } },
   });
 
-  steps.forEach((def) => {
-    // A step marked optional is left out when its element isn't on the page.
-    if (def.optional && def.attachTo && !document.querySelector(def.attachTo.element)) return;
-    const stepOpts = {
-      id:      def.id,
-      title:   def.title,
-      text:    def.text,
-      buttons: def.buttons.map((type) => {
-        const builder = BUTTON_DEFS[type];
-        return builder ? builder(tour) : BUTTON_DEFS.next(tour);
-      }),
-    };
-    if (def.attachTo) stepOpts.attachTo = def.attachTo;
-    tour.addStep(stepOpts);
+  let over = false;
+  const cleanUp = [];
+  const finished = () => {
+    if (over) return;
+    over = true;
+    current = null;
+    cleanUp.forEach((f) => f());
+  };
+  const end = () => { if (!over) tour.cancel(); };
+  current = { tour, end };
+  tour.on('complete', finished);
+  tour.on('cancel', finished);
+
+  // Escape closes it wherever the keyboard is.
+  const onKey = safely((e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+  document.addEventListener('keydown', onKey, true);
+  cleanUp.push(() => document.removeEventListener('keydown', onKey, true));
+
+  // Room below a short page, so each target can be scrolled clear of the box.
+  if (SMALL) {
+    document.body.classList.add('tour-room');
+    cleanUp.push(() => document.body.classList.remove('tour-room'));
+  }
+
+  steps.forEach(({ def, el }, i) => {
+    const last = i === steps.length - 1;
+    const text = document.createElement('div');
+    text.textContent = (i === 0 && def.ifFirst ? def.ifFirst + ' ' : '') + def.text;
+    const buttons = [{ text: 'Skip tour', classes: 'shepherd-btn-skip', action: safely(end) }];
+    if (i > 0) buttons.push({ text: 'Back', classes: 'shepherd-btn-back', action: safely(() => tour.back()) });
+    buttons.push(last
+      ? { text: 'Got it', classes: 'shepherd-btn-finish', action: safely(() => tour.complete()) }
+      : { text: 'Next', classes: 'shepherd-btn-next', action: safely(() => tour.next()) });
+
+    tour.addStep({
+      id: 'tour-' + i, title: def.title, text, buttons,
+      classes: SMALL ? 'tour-docked' : '',
+      attachTo: { element: el, on: def.on || 'bottom' },
+      scrollTo: true,
+      scrollToHandler: safely(() => bringIntoView(el)),
+    });
+
+    // Using the thing pointed at ends the tour, so whatever it opens is never
+    // left under the tour's shade.
+    const used = safely((e) => {
+      if (over) return;
+      const field = e.target.closest && e.target.closest('input, textarea, select');
+      end();
+      if (field) field.focus({ preventScroll: true });   // the tour hands focus back to where it was
+    });
+    ['click', 'input'].forEach((type) => {
+      el.addEventListener(type, used);
+      cleanUp.push(() => el.removeEventListener(type, used));
+    });
   });
 
-  tour.on('complete', () => markSeen(PAGE));
-  tour.on('cancel',   () => markSeen(PAGE));
-
-  tour.start();
+  tour.on('show', safely(({ step }) => settle(step)));
+  tour.start().catch(giveUp);
+  markSeen();
 }
+
+// The target at the middle of a computer screen; near the top on a phone, clear
+// of the bar there and of the box, which sits at the bottom.
+function bringIntoView(el) {
+  if (SMALL || el.getBoundingClientRect().height > window.innerHeight * 0.6) {
+    el.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -64);
+  } else {
+    el.scrollIntoView({ block: 'center' });
+  }
+}
+
+// Once a step is in place: the box must be whole on the screen, or it moves to
+// the corner. If it isn't there at all, the tour goes.
+function settle(step) {
+  const started = Date.now();
+  const look = safely(() => {
+    if (!current || current.tour.getCurrentStep() !== step) return;
+    const box = step.el && step.el.getBoundingClientRect();
+    const waited = Date.now() - started;
+    if (waited > 1500 && !(box && box.width && box.height && isShowing(step.el))) throw new Error('the box did not show');
+    if (waited > 150 && box && (box.top < 0 || box.left < 0 || box.right > window.innerWidth + 1 || box.bottom > window.innerHeight + 1)) {
+      step.el.classList.add('tour-docked');
+    }
+    if (waited < 2000) setTimeout(look, 100);
+  });
+  look();
+}
+
+// ── Show me around ───────────────────────────────────────────────────────────
+function addReplayButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'tour-replay';
+  btn.textContent = 'Show me around';
+  btn.addEventListener('click', safely(() => {
+    // An open study hides what the tour points at: go back to the page's start.
+    if (canBegin()) startTour();
+    else window.location.href = window.location.pathname + '?tour=1';
+  }));
+  const links = document.querySelector('.teacher-topbar-links');
+  const title = document.querySelector('.page-header .page-title');
+  if (links) links.prepend(btn);
+  else if (title) title.after(btn);
+}
+
+// The step it opens with is showing (a study opened at once hides the Library's list).
+function canBegin() {
+  return !!targetOf(STEPS.find((s) => !s.optional));
+}
+
+function init() {
+  if (!STEPS) return;
+  addReplayButton();
+
+  // From Help: /study?tour=1
+  const url = new URL(window.location.href);
+  const asked = url.searchParams.get('tour') === '1';
+  if (asked) {
+    url.searchParams.delete('tour');
+    window.history.replaceState(window.history.state, '', url);
+  } else if (TOUR.start && remembered()) {
+    markSeen();
+    return;
+  } else if (!TOUR.start) return;
+
+  // After a moment, so the page's own scripts have filled it in.
+  setTimeout(safely(() => {
+    if (canBegin() && !somethingIsOpen()) startTour();
+  }), 800);
+}
+
+safely(init)();

@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const fs = require('fs');
 const path = require('path');
 const { logEvent } = require('../lib/usageLog');
+const { unseenTours } = require('../lib/tour-pages');
 
 const router = express.Router();
 const USERS_PATH = path.join(__dirname, '../data/users.json');
@@ -115,7 +116,7 @@ router.post('/api/setup-password', async (req, res) => {
 
   users[idx].passwordHash = await bcrypt.hash(password, 10);
   users[idx].needsSetup = false;
-  users[idx].toursSeen = { study: false, scripture: false, selah: false, rooms: false, library: false, dialogue: false, writing: false, teacher: false };
+  users[idx].toursSeen = unseenTours();
   writeUsers(users);
 
   delete req.session.setupEmail;

@@ -4,6 +4,7 @@ const { escapeHtml, inlineJson } = require('../lib/html');
 const { BILLING_ENABLED, getEntitlements } = require('../lib/entitlements');
 const USERS_PATH_L    = path.join(__dirname, '../data/users.json');
 const { messagesStore, unreadCount } = require('../lib/messages-store');
+const { startsByItself } = require('../lib/tour-pages');
 const INVITE_REQUESTS_PATH_L = path.join(__dirname, '../data/invite_requests.json');
 
 function requireAuth(req, res, next) {
@@ -55,13 +56,16 @@ function getIsAdmin(req) {
   } catch { return false; }
 }
 
-function getToursSeen(req) {
-  if (!req.session.userId) return {};
+// What tour-runner.js needs for a page with a guided tour (renderLayout's
+// `tour`): its name, and whether it may start by itself on this visit.
+function getTour(req, page) {
+  if (!page) return null;
+  let start = false;
   try {
     const users = JSON.parse(fs.readFileSync(USERS_PATH_L, 'utf8'));
-    const user  = users.find(u => u.id === req.session.userId);
-    return (user && user.toursSeen) ? user.toursSeen : {};
-  } catch { return {}; }
+    start = startsByItself(users.find(u => u.id === req.session.userId), page);
+  } catch { /* no tour by itself; Show me around still works */ }
+  return { page, start };
 }
 
 // The nav's unread badge. Read only, through the safe store: if messages.json
@@ -113,7 +117,9 @@ function navIcon(icon) {
   return icon.startsWith('<svg') ? icon : icon + '&#xFE0E;';
 }
 
-function renderLayout({ req, activeSection, title, content, scripts = '', head = '' }) {
+// tour: the page's name in lib/tour-pages.js, only on the page the tour is for
+// (activeSection is shared by several pages, so it can't say).
+function renderLayout({ req, activeSection, title, content, scripts = '', head = '', tour = null }) {
   const navItems = [
     { id: 'dashboard',   label: 'Dashboard',   href: '/dashboard',   icon: '&#9685;' },
     { id: 'devotional',  label: 'Devotional',  href: '/devotional',  icon: '&#9788;' },
@@ -133,7 +139,6 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   ];
 
   const isAdmin     = getIsAdmin(req);
-  const toursSeen   = getToursSeen(req);
   const userId      = req.session ? req.session.userId : '';
   const dmUnread    = getDmUnreadCount(userId);
   const pendingInvites = isAdmin ? getPendingInviteCount() : 0;
@@ -169,7 +174,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/shepherd.css">
   ${head}
-  <link rel="stylesheet" href="/css/styles.css?v=145">
+  <link rel="stylesheet" href="/css/styles.css?v=146">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head>
 <body>
@@ -229,8 +234,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
     </main>
   </div>
   <script>
-    window.__currentPage    = '${activeSection}';
-    window.__toursSeen      = ${inlineJson(toursSeen)};
+    window.__tour           = ${inlineJson(getTour(req, tour))};
     window.__dmUnread       = ${dmUnread};
     window.__currentUserId  = ${inlineJson(userId || '')};
   </script>
@@ -244,7 +248,7 @@ function renderLayout({ req, activeSection, title, content, scripts = '', head =
   <script src="/js/dm-widget.js?v=4"></script>
   <script src="/js/notepad.js?v=17"></script>
   ${scripts}
-  <script type="module" src="/js/tour-runner.js?v=14"></script>
+  <script type="module" src="/js/tour-runner.js?v=15"></script>
   <script>
   (function () {
     function updateSidebarFade() {

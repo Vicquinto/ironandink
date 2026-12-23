@@ -632,6 +632,8 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
   res.send(renderLayout({
     req,
     activeSection: 'teacher',
+    // Lessons only: the tour describes their buttons, not an understanding check's.
+    tour: kind === 'lesson' ? 'teacher' : null,
     title: 'Study with a Teacher',
     content,
     scripts: `<script src="/js/study-badges.js?v=8"></script>

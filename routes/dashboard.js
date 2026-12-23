@@ -436,7 +436,7 @@ router.get('/dashboard', requireAuth, (req, res) => {
     })();
   </script>`;
 
-  res.send(renderLayout({ req, activeSection: 'dashboard', title: 'Dashboard', content, scripts }));
+  res.send(renderLayout({ req, activeSection: 'dashboard', tour: 'dashboard', title: 'Dashboard', content, scripts }));
 });
 
 module.exports = { router, getDailyDevotional, getDevotionalArchive, ensureTodaysDevotional, getVersePool, listDevotionals, deleteDevotional, clearAllDevotionals };

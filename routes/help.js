@@ -6,6 +6,7 @@ const path    = require('path');
 const { randomUUID } = require('crypto');
 const { sendMail } = require('../lib/mailer');
 const { requireAuth, renderLayout } = require('./layout');
+const { TOUR_PAGES } = require('../lib/tour-pages');
 // Reuse the single ADMIN_NOTIFY_EMAIL source of truth from invite.js — no second
 // address constant. (invite.js exports the same env-driven value it uses itself.)
 const { ADMIN_NOTIFY_EMAIL } = require('./invite');
@@ -268,11 +269,11 @@ router.get('/help', requireAuth, (req, res) => {
   }));
 });
 
-const VALID_TOUR_PAGES = ['study','scripture','selah','rooms','library','dialogue','writing','teacher','study-map'];
-
+// ─── POST /api/tour-seen ──────────────────────────────────────────────────────
+// A guided tour has been shown (public/js/tour-runner.js).
 router.post('/api/tour-seen', requireAuth, (req, res) => {
   const { page } = req.body;
-  if (!page || !VALID_TOUR_PAGES.includes(page)) return res.json({ success: false });
+  if (!page || !TOUR_PAGES.includes(page)) return res.json({ success: false });
   try {
     const users = JSON.parse(fs.readFileSync(USERS_PATH_H, 'utf8'));
     const idx   = users.findIndex(u => u.id === req.session.userId);
@@ -317,6 +318,3 @@ router.post('/api/feedback', requireAuth, (req, res) => {
 });
 
 module.exports = router;
-// Single source of truth for which pages have guided tours. Other routes
-// (e.g. admin's "reset my tours") import this so the list stays in sync.
-module.exports.VALID_TOUR_PAGES = VALID_TOUR_PAGES;
