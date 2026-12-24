@@ -7,14 +7,15 @@ const teacher = require('./teacher');
 const notesPage = require('./study-notes');
 const shares = require('../lib/study-shares');
 const messages = require('./messages');
-const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, shareUrl, studyUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
+const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, copyOf, saveCopy, shareUrl, studyUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
 
 // ─── A study shared with a member ─────────────────────────────────────────────
 // Owner: share one of THEIR OWN studies with another member, with whichever parts
 // of their Study Notes they tick (none: the study alone), change it, stop sharing
 // (lib/study-shares.js). From the study open in the Library or its Study Notes page.
 // Recipient: read only. The shared page, its teaching (only while ticked), the
-// study's text (read only) and the "Shared with me" list. Every recipient route
+// study's text (read only) and the "Shared with me" list; and "Save to my Library",
+// which makes a copy of the study that is theirs. Every recipient route
 // looks the share up by id AND the session's userId (shareForRecipient) and then
 // reads the OWNER's records with the owner's id from the share record. Nothing
 // here writes to the owner's notes, sessions or study, and no other route in the
@@ -44,6 +45,11 @@ function ownStudy(userId, studyId) {
   return s && s.userId === userId ? s : null;
 }
 
+// The id of the member's own copy of a study shared with them, or null.
+function copyId(userId, study) {
+  try { const c = copyOf(readStudies(), userId, study); return c ? c.id : null; }
+  catch { return null; }
+}
 // The parts the person shared with has besides the study: ticked, with something in
 // them. If the notes can't be read just now, what is ticked decides.
 function partsFor(share, study) {
@@ -138,10 +144,28 @@ router.get('/api/study-shares/with-me', requireAuth, (req, res) => {
       parts,
       studyUrl: studyUrl(s.id),
       notesUrl: parts.length ? shareUrl(s.id) : null,
+      copyId: copyId(userId, got.study),
     });
   });
   out.sort((a, b) => (Date.parse(b.sharedAt) || 0) - (Date.parse(a.sharedAt) || 0));
   res.json({ success: true, shares: out });
+});
+
+// ─── POST /api/study-shares/with-me/:shareId/copy ────────────────────────────
+// "Save to my Library": the member's own copy of the study shared with them, saved
+// once. The share is looked up by id AND the session's userId, as everywhere here.
+// Not a study they generated: nothing is counted or logged.
+router.post('/api/study-shares/with-me/:shareId/copy', requireAuth, writeLimiter, (req, res) => {
+  let got, r;
+  try { got = shareForRecipient(req.params.shareId, req.session.userId); }
+  catch { return unavailable(res); }
+  if (!got) return res.status(404).json({ success: false, error: 'This study is no longer shared with you.' });
+  try { r = saveCopy(req.session.userId, got); }
+  catch (err) {
+    console.error('[study-shares] copy:', err.message);
+    return res.status(500).json({ success: false, error: 'The study couldn’t be saved. Please try again.' });
+  }
+  res.json({ success: true, studyId: r.id, already: r.already });
 });
 
 // ─── PUT /api/study-shares/with-me/:shareId/hide ─────────────────────────────
@@ -554,7 +578,8 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
         <span class="guide-type-badge-slot shared-study-type-badge" id="sharedStudyTypeBadge"></span>
         <span class="guide-reading-level-slot shared-study-reading-level" id="sharedStudyReadingLevel"></span>
         <span class="guide-length-slot shared-study-length" id="sharedStudyLength"></span>
-        <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')}${notes ? ' with their Study Notes' : ''}. Read only.</p>
+        <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')}${notes ? ' with their Study Notes' : ''}. Read only here: on your own copy you can take notes, highlight and use the Teacher.</p>
+        <div id="sharedCopySlot"></div>
         <div class="shared-study-links">
           ${notes ? `<a class="sn-link" href="${escapeHtml(base)}">Open Study Notes</a>` : ''}
           <a class="sn-link" href="/library">Back to Library</a>
@@ -565,8 +590,9 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
     scripts: `<script src="/js/study-badges.js?v=8"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/opposing-views.js?v=3"></script>
-<script>window.SHARED_STUDY_BOOT = ${inlineJson({ content: study.content || '', studyType: study.studyType || null, readingLevel: study.readingLevel || null })};</script>
-<script src="/js/shared-study.js?v=4"></script>`,
+<script>window.SHARED_STUDY_BOOT = ${inlineJson({ shareId: share.id, copyId: copyId(req.session.userId, study), content: study.content || '', studyType: study.studyType || null, readingLevel: study.readingLevel || null })};</script>
+<script src="/js/shared-copy.js?v=1"></script>
+<script src="/js/shared-study.js?v=5"></script>`,
   }));
 });
 

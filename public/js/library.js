@@ -121,6 +121,17 @@
     applyFilters();
   });
 
+  // A copy of a study another member shared (sharedCopy, lib/study-shares.js).
+  function sharedByText(s) {
+    return s && s.sharedCopy && s.sharedCopy.by ? 'Shared by ' + s.sharedCopy.by : '';
+  }
+  function sharedByLabel(s) {
+    var t = sharedByText(s);
+    return t ? '<span class="study-card-shared-by" title="' + esc(t) + '">' + esc(t) + '</span>' : '';
+  }
+  // Saved from Shared with me, on this page: bring the list up to date.
+  document.addEventListener('ironink:study-copied', function () { loadStudies(); });
+
   // ── Render cards ───────────────────────────────────────────────────────────
   // emptyMsg - what an empty view says (applyFilters decides: nothing saved,
   // nothing archived, or nothing matching the filters).
@@ -179,6 +190,7 @@
             studyTypeBadge(s.studyType) +
             studyLevelBadge(s.studyLevel) +
             sharedBadge +
+            sharedByLabel(s) +
             completedBadge +
             lineageBadge(s) +
             // Words and reading time, from the study's text (study-badges.js).
@@ -894,6 +906,8 @@
     if (!libGuideArea) return;
     currentInlineStudy = study; syncNotesLinks(); // remember which study a Further-Studies click branches from
     renderArchivedNote(study);
+    var sharedByLine = document.getElementById('libSharedBy');
+    if (sharedByLine) { sharedByLine.textContent = sharedByText(study); sharedByLine.hidden = !sharedByLine.textContent; }
     // List-only controls (select toolbar, "N more in Archived") step aside.
     if (selectMode) { selectMode = false; selected.clear(); syncSelectMode(); }
     if (libSelectBar) libSelectBar.hidden = true;

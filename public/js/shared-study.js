@@ -2,10 +2,12 @@
   'use strict';
 
   // A study shared with this member alongside its Study Notes, read only
-  // (routes/study-shares.js). The stored text is rendered with the shared
-  // renderer (which ends in the sanitizer); nothing here can note, highlight,
-  // bookmark or change it.
+  // (routes/study-shares.js), with "Save to my Library" (shared-copy.js). The
+  // stored text is rendered with the shared renderer (which ends in the sanitizer);
+  // nothing here can note, highlight, bookmark or change it.
   var BOOT = window.SHARED_STUDY_BOOT || {};
+  var copySlot = document.getElementById('sharedCopySlot');
+  if (copySlot && window.IronInkSharedCopy && BOOT.shareId) copySlot.appendChild(window.IronInkSharedCopy.control(BOOT.shareId, BOOT.copyId));
   // The study's type, as the Library card shows it (shared study-badges.js).
   var typeSlot = document.getElementById('sharedStudyTypeBadge');
   if (typeSlot && window.studyTypeBadge) typeSlot.innerHTML = window.studyTypeBadge(BOOT.studyType);

@@ -238,6 +238,7 @@
       get = ticks(box, null, function () { changed(); });
       prev = previewLink(function () { return get(); });
       box.appendChild(prev);
+      box.appendChild(el('p', 'ss-text ss-copy-note', 'They can save their own copy of the study, and will keep it if you stop sharing.'));
       var status = statusLine(box);
       var row = el('div', 'ss-actions');
       go = button('Share', 'btn-primary ss-primary', function () {
@@ -337,7 +338,7 @@
       row.appendChild(button('Stop sharing', 'btn-discard', function () {
         var name = share.name, id = share.id;
         closeDialog();
-        var q = 'Stop sharing this study with ' + name + '? They won’t be able to see it, or anything you shared with it, any more.';
+        var q = 'Stop sharing this study with ' + name + '? They won’t be able to see what you shared any more. If they saved their own copy of the study, they keep it.';
         function go() {
           api('DELETE', studyPath(study, id))
             .then(function (d) {

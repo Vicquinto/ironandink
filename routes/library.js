@@ -133,6 +133,7 @@ router.get('/library', requireAuth, (req, res) => {
           <span class="lib-archived-label">Archived</span>
           <button type="button" id="libUnarchiveBtn" class="lib-archived-unarchive">Unarchive</button>
         </div>
+        <div id="libSharedBy" class="lib-shared-by" hidden></div>
         ${mayUseLinkedStudies(req) ? '<div id="libLinkedLine" class="lib-linked-line" hidden></div>\n        ' : ''}<div id="libLineageCrumb" class="lib-lineage-crumb" style="display:none;"></div>
         <div class="guide-font-toolbar">
           <button class="guide-font-btn guide-font-btn-sm" id="libFontDecBtn">A&#8722;</button>
@@ -210,7 +211,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=109"></script><script src="/js/study-share.js?v=4"></script><script src="/js/shared-with-me.js?v=3"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=110"></script><script src="/js/study-share.js?v=5"></script><script src="/js/shared-copy.js?v=1"></script><script src="/js/shared-with-me.js?v=4"></script>',
   }));
 });
 

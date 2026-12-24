@@ -192,7 +192,7 @@ router.get('/help', requireAuth, (req, res) => {
         <hr class="copy-rule">
 
         <div class="copy-section-heading">Sharing Study Notes</div>
-        <p class="copy-body">You can share your Study Notes for one of your own studies with another Iron &amp; Ink member, such as your husband or wife or a study partner. They can read and print what you share, and read the study itself. They can&#39;t change anything or share it further, and they can&#39;t see anything else of yours.</p>
+        <p class="copy-body">You can share your Study Notes for one of your own studies with another Iron &amp; Ink member, such as your husband or wife or a study partner. They can read and print what you share, and read the study itself. They can&#39;t change anything of yours, and they can&#39;t see anything you haven&#39;t shared. They can save their own copy of the study, without your notes, and it is then theirs to use like any study they made.</p>
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Sharing</span>
@@ -204,19 +204,19 @@ router.get('/help', requireAuth, (req, res) => {
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Changing or stopping</span>
-            <span class="welcome-feature-desc">The names you&#39;ve shared with are listed when you choose <strong>Share with a member</strong>, and under the title of the Study Notes page. Choose a name to change what&#39;s shared, copy the link again, or <strong>Stop sharing</strong>. After you stop, the link only says the notes are no longer shared. Deleting the study from your Library stops every share of it.</span>
+            <span class="welcome-feature-desc">The names you&#39;ve shared with are listed when you choose <strong>Share with a member</strong>, and under the title of the Study Notes page. Choose a name to change what&#39;s shared, copy the link again, or <strong>Stop sharing</strong>. After you stop, the link only says it is no longer shared. Deleting the study from your Library stops every share of it. If they saved their own copy of the study, they keep it.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Discuss this</span>
             <span class="welcome-feature-desc">Either of you can press <strong>Discuss this</strong> on a section, its key points, a saved point or a note to talk it over in Messages. Your message goes in your usual conversation with the other person, with a short quote of what you&#39;re discussing and a link that opens it in their own view of the Study Notes. If you&#39;ve shared with several people, you choose who it goes to. It appears only on what is shared, and on your own Study Notes only while they are shared with someone.</span>
           </li>
           <li class="welcome-feature-item">
-            <span class="welcome-feature-name">Notes shared with you</span>
-            <span class="welcome-feature-desc">Open them from <strong>Shared with me</strong> in your Library. <strong>Remove from my list</strong> takes one off your list; the member who shared it can still stop sharing it.</span>
+            <span class="welcome-feature-name">Studies shared with you</span>
+            <span class="welcome-feature-desc">Open them from <strong>Shared with me</strong> in your Library. A shared study is read only. <strong>Save to my Library</strong> makes your own copy, so you can use the Teacher and add your own notes and highlights. Nothing you do to your copy changes the original, and it stays yours if the other member stops sharing. Once you have one, the button reads <strong>Open my copy</strong>. <strong>Remove from my list</strong> takes one off your list; the member who shared it can still stop sharing it.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Limits</span>
-            <span class="welcome-feature-desc">Only Study Notes on your own studies can be shared, with up to 10 members per study and 20 new shares a day.</span>
+            <span class="welcome-feature-desc">Only studies in your own Library can be shared, with up to 10 members per study and 20 new shares a day.</span>
           </li>
         </ul>
 

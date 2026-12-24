@@ -76,7 +76,8 @@
         if (typeof window.showConfirm === 'function') window.showConfirm(q, 'Remove', go);
         else if (window.confirm(q)) go();
       });
-      [study, notes, remove].forEach(function (n) { if (n) row.appendChild(n); });
+      var copy = window.IronInkSharedCopy ? window.IronInkSharedCopy.control(s.id, s.copyId) : null;
+      [study, notes, copy, remove].forEach(function (n) { if (n) row.appendChild(n); });
       card.appendChild(row);
       list.appendChild(card);
     });
