@@ -32,6 +32,7 @@
     if (!openBtn || !panel || !messagesEl || !inputEl) return;
 
     var BOOT = window.PLANNER_BOOT || {};
+    var LINKED = BOOT.linked === true;   // Linked Studies (routes/linked-studies.js)
     var STORE_KEY = 'ironink_study_plan_v1:' + (BOOT.userKey || 'me');
 
     // ── State (held in the browser only) ───────────────────────────────────
@@ -187,7 +188,7 @@
     }
     function isBuilt(p) { return state.built.indexOf(planKey(p)) !== -1; }
 
-    function buildButton(plan, sequence, index) {
+    function buildButton(plan, sequence, index, name) {
       var built = isBuilt(plan);
       var b = document.createElement('button');
       b.type = 'button';
@@ -204,8 +205,88 @@
       meta.textContent = plan.typeLabel + (built ? ' · Built' : '');
       b.appendChild(head);
       b.appendChild(meta);
-      b.addEventListener('click', function () { applyPlan(plan, sequence); });
+      b.addEventListener('click', function () { applyPlan(plan, sequence, name); });
       return b;
+    }
+
+    // ── Linked Studies ─────────────────────────────────────────────────────
+    // A plan of two or more studies has a group name, shown in one line with the
+    // plan. Building from it, or saving one of its studies to Ideas, saves the plan's
+    // name, titles and order on the server; a study joins the group when it is saved
+    // (routes/library.js). Nothing here runs for a member without Linked Studies.
+    var latestList = null;   // the Build buttons under the newest reply with a plan of 2+
+
+    // The plan on show: the one above the input, unless a newer reply offered another.
+    function currentPlan() {
+      var i = state.messages.length - 1;
+      while (i >= 0 && !(Array.isArray(state.messages[i].builds) && state.messages[i].builds.length > 1)) i--;
+      if (state.plan.length > 1 && (i < 0 || state.planAt === undefined || state.planAt > i)) {
+        return { plans: state.plan, name: state.planName, list: buildsEl.querySelector('.plan-build-list'),
+          setName: function (n) { state.planName = n; } };
+      }
+      if (i < 0) return null;
+      var m = state.messages[i];
+      return { plans: m.builds, name: m.group, list: latestList, setName: function (n) { m.group = n; } };
+    }
+
+    function drawLinkLine() {
+      if (!LINKED) return;
+      panel.querySelectorAll('.plan-link-line').forEach(function (p) { p.remove(); });
+      var cur = currentPlan();
+      if (!cur || !cur.list || !cur.name) return;
+      var p = document.createElement('p');
+      p.className = 'plan-build-list-label plan-link-line';
+      p.textContent = 'These studies will be linked as: ' + cur.name;
+      cur.list.insertBefore(p, cur.list.querySelector('.plan-build-row'));
+    }
+
+    function newConversationId() {
+      if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+      return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
+    }
+
+    // Resolves with the name the server gives the plan; rejects if it can't.
+    function postPlan(plans, name, preview) {
+      if (!state.conversationId) { state.conversationId = newConversationId(); saveState(); }
+      return fetch('/api/linked-studies/plan', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ conversationId: state.conversationId, titles: plans.map(function (p) { return p.subject; }), name: name || '', preview: !!preview }),
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || !d.success) throw new Error('plan not saved');
+        return d.name;
+      });
+    }
+
+    // The name on show, checked with the server: the group may already exist, or have
+    // been renamed since.
+    function refreshLinkLine() {
+      if (!LINKED) return;
+      drawLinkLine();
+      var cur = currentPlan(), of = state;
+      if (!cur) return;
+      postPlan(cur.plans, cur.name, true).then(function (name) {
+        var now = currentPlan();
+        if (state !== of || !now || now.plans !== cur.plans) return;
+        cur.setName(name);
+        saveState();
+        drawLinkLine();
+      }).catch(function () { /* the planner's own name stays */ });
+    }
+
+    // Save the plan. Building goes on whatever happens; a failure only says so.
+    var PLAN_NOT_SAVED = 'This plan couldn\'t be saved for linking. You can link its studies with the pencil in your Library.';
+    function rememberPlan(plans, name) {
+      if (!LINKED || !plans || plans.length < 2) return Promise.resolve();
+      var of = state;
+      return postPlan(plans, name, false).then(function (saved) {
+        if (state !== of) return;
+        var now = currentPlan();
+        if (now && now.plans === plans) { now.setName(saved); saveState(); drawLinkLine(); }
+      }).catch(function () {
+        if (state === of) { addSystemMsg(PLAN_NOT_SAVED); return; }
+        return PLAN_NOT_SAVED;   // Start fresh cleared the panel meanwhile
+      });
     }
 
     // ── Save to Ideas ──────────────────────────────────────────────────────
@@ -322,7 +403,7 @@
       });
     }
 
-    function saveIdeaButton(plan) {
+    function saveIdeaButton(plan, sequence, name) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'plan-save-idea-btn';
@@ -333,6 +414,7 @@
         b.disabled = true;
         b.dataset.saving = '1';
         b.textContent = 'Saving…';
+        rememberPlan(sequence, name);
         saveIdeas([plan]).then(function () {
           // Saved now or already there: either way it's in Study Ideas.
           markSaved(plan);
@@ -349,15 +431,15 @@
     }
 
     // A Build button, with Save to Ideas beside it while it isn't built yet.
-    function buildRow(plan, sequence, index) {
+    function buildRow(plan, sequence, index, name) {
       var row = document.createElement('div');
       row.className = 'plan-build-row';
-      row.appendChild(buildButton(plan, sequence, index));
-      if (!isBuilt(plan)) row.appendChild(saveIdeaButton(plan));
+      row.appendChild(buildButton(plan, sequence, index, name));
+      if (!isBuilt(plan)) row.appendChild(saveIdeaButton(plan, sequence, name));
       return row;
     }
 
-    function buildList(plans, label) {
+    function buildList(plans, label, name) {
       var wrap = document.createElement('div');
       wrap.className = 'plan-build-list';
       if (label) {
@@ -366,14 +448,16 @@
         p.textContent = label;
         wrap.appendChild(p);
       }
-      plans.forEach(function (plan, i) { wrap.appendChild(buildRow(plan, plans, i)); });
+      plans.forEach(function (plan, i) { wrap.appendChild(buildRow(plan, plans, i, name)); });
       return wrap;
     }
 
     // Buttons under a planner reply that offered a plan.
-    function attachBuilds(msgEl, builds) {
+    function attachBuilds(msgEl, builds, name) {
       if (!builds || !builds.length) return;
-      msgEl.appendChild(buildList(builds, builds.length > 1 ? 'Your study plan — build them one at a time:' : null));
+      var list = buildList(builds, builds.length > 1 ? 'Your study plan — build them one at a time:' : null, name);
+      msgEl.appendChild(list);
+      if (builds.length > 1) latestList = list;
       scrollChat();
     }
 
@@ -382,11 +466,17 @@
     function showBuildsArea(plans, label) {
       buildsEl.innerHTML = '';
       if (!plans || !plans.length) { buildsEl.style.display = 'none'; return; }
-      buildsEl.appendChild(buildList(plans, label));
+      buildsEl.appendChild(buildList(plans, label, state.planName));
       buildsEl.style.display = '';
     }
 
-    function applyPlan(plan, sequence) {
+    // Make `plans` the planned sequence shown above the input.
+    function setPlan(plans, name) {
+      state.plan = plans;
+      if (LINKED) { state.planName = name || ''; state.planAt = state.messages.length; }
+    }
+
+    function applyPlan(plan, sequence, name) {
       if (isGenerating || isBuilding) return;
       var creator = window.__ironStudyCreator;
       if (!creator || !creator.fill(plan)) {
@@ -397,11 +487,12 @@
       // study, or keep talking. The study is marked Built, and a sequence it came
       // from becomes "Next in your plan". Only Start fresh (or expiry) clears it.
       if (!isBuilt(plan)) state.built = state.built.concat([planKey(plan)]).slice(-50);
-      if (sequence && sequence.length > 1) state.plan = sequence;
+      if (sequence && sequence.length > 1) setPlan(sequence, name);
       saveState();
       render();
       addSystemMsg('Filled in the study creator: “' + plan.subject + '” — ' + plan.typeLabel +
         '. Review it and click Generate Study.');
+      rememberPlan(sequence, name);
 
       // Show the member the filled-in creator (it's above the panel when stacked).
       var gen = document.getElementById('generateBtn');
@@ -416,10 +507,11 @@
       addPlannerMessage(GREETING);
       state.messages.forEach(function (m) {
         if (m.role === 'user') addUserMessage(m.content);
-        else attachBuilds(addPlannerMessage(m.display || m.content), m.builds);
+        else attachBuilds(addPlannerMessage(m.display || m.content), m.builds, m.group);
       });
       var anyBuilt = state.plan.some(isBuilt);
       showBuildsArea(state.plan, anyBuilt ? 'Next in your plan:' : 'Your study plan — build them one at a time:');
+      drawLinkLine();
       syncControls();
     }
 
@@ -447,6 +539,7 @@
       if (open) {
         scrollChat();
         syncSavedWithIdeas();
+        refreshLinkLine();
         if (focus) {
           if (panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           try { inputEl.focus({ preventScroll: true }); } catch (e) { inputEl.focus(); }
@@ -516,7 +609,7 @@
 
         if (!fullText || !done || typeof done.raw !== 'string') throw new Error(GENERIC_ERROR);
         msgEl.classList.remove('streaming');
-        return { el: msgEl, display: fullText, raw: done.raw, builds: Array.isArray(done.builds) ? done.builds : [] };
+        return { el: msgEl, display: fullText, raw: done.raw, builds: Array.isArray(done.builds) ? done.builds : [], group: done.group };
       } catch (err) {
         hideTypingIndicator();
         if (msgEl) msgEl.remove();
@@ -539,9 +632,10 @@
 
       try {
         var reply = await streamExchange(state.messages.map(function (m) { return { role: m.role, content: m.content }; }));
-        state.messages.push({ role: 'assistant', content: reply.raw, display: reply.display, builds: reply.builds });
+        state.messages.push({ role: 'assistant', content: reply.raw, display: reply.display, builds: reply.builds, group: reply.group });
         saveState();
-        attachBuilds(reply.el, reply.builds);
+        attachBuilds(reply.el, reply.builds, reply.group);
+        if (reply.builds.length > 1) refreshLinkLine();
       } catch (err) {
         // Nothing came back (an error or Stop): take the message back out and put
         // it in the box again, so the transcript never ends on an unanswered turn.
@@ -585,7 +679,7 @@
         }
         isBuilding = false;
         if (data.studies.length === 1) applyPlan(data.studies[0], data.studies);
-        else { state.plan = data.studies; saveState(); render(); }
+        else { setPlan(data.studies, data.group); saveState(); render(); refreshLinkLine(); }
       } catch (err) {
         addSystemMsg(BUILD_ERROR);
       } finally {
@@ -612,28 +706,37 @@
     // latest reply that offered any. One per subject. skipSaved also leaves out
     // studies already in Study Ideas.
     function unbuiltPlans(skipSaved) {
-      var source = state.plan;
+      return planSource().plans.filter(unbuiltOnce(skipSaved));
+    }
+    function planSource() {
+      var source = state.plan, name = state.planName;
       if (!source.length) {
         for (var i = state.messages.length - 1; i >= 0; i--) {
           var m = state.messages[i];
-          if (m.role === 'assistant' && Array.isArray(m.builds) && m.builds.length) { source = m.builds; break; }
+          if (m.role === 'assistant' && Array.isArray(m.builds) && m.builds.length) { source = m.builds; name = m.group; break; }
         }
       }
+      return { plans: source || [], name: name };
+    }
+    function unbuiltOnce(skipSaved) {
       var seen = {};
-      return (source || []).filter(function (p) {
+      return function (p) {
         var k = String(p && p.subject || '').toLowerCase();
         if (!k || seen[k] || isBuilt(p) || (skipSaved && isSaved(p))) return false;
         seen[k] = true;
         return true;
-      });
+      };
     }
 
     function saveUnbuiltAndStartFresh(plans) {
       freshBtn.disabled = true;
+      var from = planSource();
+      var remembered = rememberPlan(from.plans, from.name);
       saveIdeas(plans).then(function () {
         refreshIdeas();
         startFresh();
         addSystemMsg('Saved to Study Ideas: ' + plans.map(function (p) { return '“' + p.subject + '”'; }).join(', ') + '.');
+        remembered.then(function (failed) { if (failed) addSystemMsg(failed); });
       }).catch(function (err) {
         syncControls();
         addSystemMsg((err && err.message ? err.message + ' ' : '') + 'Your conversation was kept, so you can try again.');

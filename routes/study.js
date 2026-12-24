@@ -5,6 +5,7 @@ const path = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
 const { aiRequest, ours, typed } = require('../lib/ai-text');
 const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
+const { mayUseLinkedStudies } = require('./linked-studies');
 const { getVersePool } = require('./dashboard'); // reuse the Verse-of-the-Day pool for the patience loading screen
 const { injectWithAttribution, NASB_ATTRIBUTION } = require('../lib/asv');
 const { logEvent } = require('../lib/usageLog');
@@ -351,12 +352,12 @@ router.get('/study', requireAuth, (req, res) => {
     tour: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/study.js?v=45"></script><script src="/js/study-planner.js?v=7"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=106"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/study.js?v=46"></script><script src="/js/study-planner.js?v=8"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=106"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
 window.NASB_ATTRIBUTION = ${inlineJson(NASB_ATTRIBUTION)};
-window.PLANNER_BOOT    = ${inlineJson({ userKey: req.session.userId })};
+window.PLANNER_BOOT    = ${inlineJson({ userKey: req.session.userId, ...(mayUseLinkedStudies(req) ? { linked: true } : {}) })};
 window.STUDY_IDEAS_BOOT = ${inlineJson(ideaOptions())};
 </script>
 <script>

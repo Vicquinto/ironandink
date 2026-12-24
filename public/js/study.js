@@ -1067,6 +1067,22 @@
     showState('guide');
   });
 
+  // ── Linked Studies ─────────────────────────────────────────────────────────
+  // Only for a member who has them (PLANNER_BOOT.linked). The subject the study was
+  // generated from goes with the save, so the server can tell a plan's study even
+  // when it is renamed here (routes/library.js).
+  function addGeneratedTopic(body) {
+    if (window.PLANNER_BOOT && window.PLANNER_BOOT.linked) body.generatedTopic = currentGuide.topic;
+  }
+  // The saved message, with what became of the link. The longer ones stay longer.
+  function showSaved(msg, data) {
+    if (data.linkedTo) showToast(msg + ' Linked to ' + data.linkedTo + '.', false, 5000);
+    else if (data.linkFailed) {
+      showToast(msg + (data.linkFailed === 'planned' ? ' It couldn\u2019t be linked to its group.'
+        : ' If it is part of a plan, it couldn\u2019t be linked.') + ' You can link it with the pencil in your Library.', false, 9000);
+    } else showToast(msg);
+  }
+
   // ── Confirm save ───────────────────────────────────────────────────────────
   confirmSaveBtn.addEventListener('click', async function () {
     if (!currentGuide) return;
@@ -1087,6 +1103,7 @@
       shared:      !!(saveShareInput && saveShareInput.checked),
       createdAt:   new Date().toISOString(),
     };
+    addGeneratedTopic(body);
 
     try {
       var res  = await fetch('/api/library/save', {
@@ -1102,8 +1119,8 @@
         topicInput.value = '';
         checkExisting();   // clears a notice left for the old topic
         showState('browser');
-        showToast(data.kept ? 'Saved. This study is kept in Admin > Start here.'
-          : body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.');
+        showSaved(data.kept ? 'Saved. This study is kept in Admin > Start here.'
+          : body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.', data);
       } else {
         showToast('Error: ' + (data.error || 'Save failed.'), true);
       }
@@ -1168,6 +1185,7 @@
         shared:      false,
         createdAt:   new Date().toISOString(),
       };
+      addGeneratedTopic(body);
 
       fetch('/api/library/save', {
         method:  'POST',
@@ -1178,7 +1196,7 @@
         .then(function (data) {
           if (data.success && data.study) {
             markStudySaved(data.study);
-            showToast('Saved to Library.');
+            showSaved('Saved to Library.', data);
             onDone(null, { id: data.study.id, title: data.study.topic });
           } else {
             onDone(new Error(data.error || 'Save failed.'));
@@ -1194,7 +1212,7 @@
   // module so this view and the Library view always render identically.
 
   // ── Toast ──────────────────────────────────────────────────────────────────
-  function showToast(msg, isError) {
+  function showToast(msg, isError, ms) {
     var toast = document.createElement('div');
     toast.className = 'toast-msg' + (isError ? ' toast-error' : '');
     toast.textContent = msg;
@@ -1205,7 +1223,7 @@
     setTimeout(function () {
       toast.classList.remove('visible');
       setTimeout(function () { toast.remove(); }, 350);
-    }, 2800);
+    }, ms || 2800);
   }
 
   // ── Unsaved study guard ────────────────────────────────────────────────────

@@ -12,6 +12,8 @@ const { OFFERED_TYPES, findType, findLevel, offeredTypeKey } = require('../lib/s
 const { memberStudyLevel, sessionSettings } = require('../lib/member-levels');
 const { getMap, displayPassage, isCompleted } = require('../lib/study-map');
 const { ideasForMember } = require('./study-ideas');
+const { mayUseLinkedStudies } = require('./linked-studies');
+const { planName } = require('../lib/linked-studies');
 
 // ─── Plan a Study ─────────────────────────────────────────────────────────────
 // A planning conversation on the Study page (public/js/study-planner.js): a
@@ -80,7 +82,8 @@ function cleanTranscript(list, allowPlannerLast) {
 // ── Hidden build tags ─────────────────────────────────────────────────────────
 // [[build:TYPE|Subject]] — stripped from everything the member sees. An old
 // three-part tag ([[build:TYPE|LEVEL|Subject]]) still reads, its level dropped:
-// levels come only from Settings. Any other [[name:…]] tag the model invents is
+// levels come only from Settings. [[group:Name]] is a plan's group name (Linked
+// Studies, below). Any other [[name:…]] tag the model invents is
 // stripped too, and ignored.
 const TAG_RE = /\s*\[\[\s*([a-z]+)\s*:\s*([^\]\n]*?)\s*\]\]/gi;
 function isLevelSlot(v) {
@@ -90,6 +93,7 @@ function isLevelSlot(v) {
 }
 function stripTags(text) {
   const builds = [];
+  let group = '';
   const out = String(text).replace(TAG_RE, (_m, name, val) => {
     if (name.toLowerCase() === 'build') {
       const parts = String(val).split('|');
@@ -99,9 +103,24 @@ function stripTags(text) {
         builds.push({ type: parts[0], subject: parts.slice(1).join('|') });
       }
     }
+    if (name.toLowerCase() === 'group') group = val;
     return '';
   });
-  return { text: out, builds };
+  return { text: out, builds, group };
+}
+
+// ── A plan's group name (Linked Studies) ──────────────────────────────────────
+// Only for a member who has Linked Studies (mayUseLinkedStudies): a plan of two or
+// more studies also brings a name for the group they will be linked as
+// (lib/linked-studies.js). Everyone else's instructions and answers are untouched.
+const GROUP_TAG_PROMPT = `NAMING A PLAN: When a reply ends with two or more build tags, add one more hidden tag on its own line after them:
+[[group:Name]]
+Name is a short, plain name for the whole subject those studies share, in two to six words (for example "The Origins of Israel"). The member never sees this tag. Do not mention it or the name in your reply. Leave it out when there is only one build tag. It changes nothing else about how you plan or reply.`;
+const GROUP_JSON_PROMPT = 'If you give two or more studies, also add "group" to the JSON, beside "studies": a short, plain name for the whole subject they share, in two to six words, such as "The Origins of Israel".';
+
+// The name to send with these builds: the planner's, or a plain fallback.
+function groupFor(name, builds) {
+  return builds.length > 1 ? planName(cleanSubject(name), builds.map(b => b.subject)) : null;
 }
 
 // ── Validation against the real options ───────────────────────────────────────
@@ -233,7 +252,7 @@ function memberContextText(req) {
 // ─── POST /api/planner/exchange (streaming SSE) ───────────────────────────────
 // Body: { messages: [{ role, content }, …] } — the whole conversation, ending
 // with the member's new message. Streams { text } chunks, then one
-// { done: true, raw, builds } with the stored form of the reply (verse markers
+// { done: true, raw, builds, group? } with the stored form of the reply (verse markers
 // raw, tags stripped) and any validated Build buttons, then [DONE].
 router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) => {
   if (memberGated(req)) return res.status(402).json({ success: false, error: 'member_feature', upgradeUrl: '/pricing?from=planner' });
@@ -256,6 +275,7 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
   }
 
   const { IRON_INK_CORE_PROMPT, IRON_INK_PLANNER_PROMPT } = req.app.locals.prompts;
+  const linked = mayUseLinkedStudies(req);
 
   // System blocks: Core + planner + the live catalog (the same for every member,
   // so it's cached across them), then this member's context. The final user turn
@@ -263,7 +283,7 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
   const systemBlocks = [
     {
       type: 'text',
-      text: ours(IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_PLANNER_PROMPT + '\n\n' + catalogText()),
+      text: ours(IRON_INK_CORE_PROMPT + '\n\n' + IRON_INK_PLANNER_PROMPT + '\n\n' + (linked ? GROUP_TAG_PROMPT + '\n\n' : '') + catalogText()),
       cache_control: { type: 'ephemeral' },
     },
     { type: 'text', text: ours(memberContextText(req)) },
@@ -341,7 +361,7 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
       console.error('[Planner] refusal — category:', finalMsg.stop_details && finalMsg.stop_details.category);
     }
 
-    const { text: replyText, builds: rawBuilds } = stripTags(raw);
+    const { text: replyText, builds: rawBuilds, group: rawGroup } = stripTags(raw);
     const reply = replyText.trim();
     if (!reply) {
       if (!closed && !res.writableEnded) {
@@ -356,7 +376,7 @@ router.post('/api/planner/exchange', requireAuth, aiLimiter, async (req, res) =>
     if (!closed && !res.writableEnded) {
       flush(true);
       if (usedNasb) res.write(`data: ${JSON.stringify({ text: NASB_ATTRIBUTION_MD })}\n\n`);
-      res.write(`data: ${JSON.stringify({ done: true, raw: reply, builds })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, raw: reply, builds, ...(linked && builds.length > 1 ? { group: groupFor(rawGroup, builds) } : {}) })}\n\n`);
       res.write('data: [DONE]\n\n');
       res.end();
     }
@@ -388,6 +408,7 @@ router.post('/api/planner/build', requireAuth, aiLimiter, async (req, res) => {
     .map(m => (m.role === 'assistant' ? 'Planner: ' + reply(m.content) : 'Member: ' + typed(m.content)))
     .join('\n\n');
 
+  const linked = mayUseLinkedStudies(req);
   const userPrompt =
     'Below is a conversation between an Iron & Ink member and the study planner, who helps members plan a study before it is generated.\n\n' +
     ours(catalogText()) + '\n\n' +
@@ -396,6 +417,7 @@ router.post('/api/planner/build', requireAuth, aiLimiter, async (req, res) => {
     'For each study:\n' +
     '- type: one exact key from STUDY TYPES.\n' +
     '- subject: the subject line to type into the study creator — short and specific (under 15 words), not a question or instructions, no verse text.\n\n' +
+    (linked ? GROUP_JSON_PROMPT + '\n\n' : '') +
     'Return ONLY this JSON: { "studies": [{ "type": "doctrinal", "subject": "..." }] }';
 
   const { IRON_INK_CORE_PROMPT } = req.app.locals.prompts;
@@ -423,7 +445,7 @@ router.post('/api/planner/build', requireAuth, aiLimiter, async (req, res) => {
     if (!studies.length) {
       return res.json({ success: false, error: 'There isn\'t enough to build from yet. Tell the planner a little more about what you\'d like to study.' });
     }
-    res.json({ success: true, studies });
+    res.json({ success: true, studies, ...(linked && studies.length > 1 ? { group: groupFor(parsed.group, studies) } : {}) });
   } catch (err) {
     console.error('[Planner/build]', err.status || '', err.message);
     res.status(500).json({ success: false, error: 'The study couldn\'t be built just now. Please try again.' });

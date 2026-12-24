@@ -1,16 +1,16 @@
 const express   = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth, getIsAdmin } = require('./layout');
-const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink } = require('../lib/linked-studies');
+const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink, checkPlan, savePlan, previewPlan } = require('../lib/linked-studies');
 
 // Linked Studies (lib/linked-studies.js): read and changed from the Library's Edit
-// Study panel, shown on the Study Map. userId is always the session's, and only the
+// Study panel, shown on the Study Map, and filled by Plan a Study's plans. userId is always the session's, and only the
 // member's own groups and studies can be read or changed.
 
 const router = express.Router();
 
 // Who has Linked Studies: admins, while it is on trial. The one place this is
-// decided; the Library, the Study Map and the routes below all ask here.
+// decided; the Library, the Study Map, Plan a Study and the routes below all ask here.
 function mayUseLinkedStudies(req) { return getIsAdmin(req); }
 
 function gate(req, res, next) {
@@ -56,6 +56,22 @@ router.put('/api/linked-studies/study/:studyId', requireAuth, gate, writeLimiter
     const r = await setLink(req.session.userId, req.params.studyId, { name, order, rename: rename === true });
     if (r.error) return res.status(r.status).json({ success: false, error: r.error });
     sendGroups(res, req.session.userId);
+  } catch (err) { unavailable(res, err); }
+});
+
+// ─── POST /api/linked-studies/plan ────────────────────────────────────────────
+// Body: { conversationId, titles: [2 to 4], name, preview? }. Saves a plan from Plan
+// a Study when the member builds from it, or brings up to date the one saved from
+// the same conversation. preview: true saves nothing. Either way answers with
+// { name }: what the plan's studies will be linked as.
+router.post('/api/linked-studies/plan', requireAuth, gate, writeLimiter, async (req, res) => {
+  const plan = checkPlan(req.body);
+  if (!plan) return res.status(400).json({ success: false, error: 'This plan can’t be linked.' });
+  try {
+    const name = req.body.preview === true
+      ? previewPlan(req.session.userId, plan)
+      : (await savePlan(req.session.userId, plan)).name;
+    res.json({ success: true, name });
   } catch (err) { unavailable(res, err); }
 });
 

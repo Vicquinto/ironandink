@@ -224,7 +224,7 @@ router.get('/api/library', requireAuth, (req, res) => {
 });
 
 // ─── POST /api/library/save ──────────────────────────────────────────────────
-router.post('/api/library/save', requireAuth, (req, res) => {
+router.post('/api/library/save', requireAuth, async (req, res) => {
   const { topic, content, translation, tags, rating, studyLength, studyLevel, studyType, createdAt, shared } = req.body;
   if (!topic || !content) {
     return res.status(400).json({ success: false, error: 'Topic and content are required.' });
@@ -309,7 +309,22 @@ router.post('/api/library/save', requireAuth, (req, res) => {
   studies.push(study);
   writeStudies(studies);
 
-  res.json({ success: true, study, ...keptFlag(study) });
+  // Linked Studies: a study generated from a title in one of the member's plans joins
+  // that plan's group. generatedTopic is the subject it was generated from, whatever
+  // it is saved as. A branch (Further Studies) is not from a plan. The study is
+  // already saved, so a failure here only says so.
+  let link = {};
+  if (typeof req.body.generatedTopic === 'string' && !parentId && mayUseLinkedStudies(req)) {
+    try {
+      const joined = await linkedStudies.joinPlan(req.session.userId, study.id, req.body.generatedTopic);
+      if (joined.name) link = { linkedTo: joined.name };
+    } catch (err) {
+      console.error('Linked Studies join failed:', err.message);
+      link = { linkFailed: err.planned ? 'planned' : 'unknown' };
+    }
+  }
+
+  res.json({ success: true, study, ...keptFlag(study), ...link });
 });
 
 // ─── PUT /api/library/:id ────────────────────────────────────────────────────
