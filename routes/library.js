@@ -100,10 +100,10 @@ router.get('/library', requireAuth, (req, res) => {
         </select>
         <select id="filterStatus" class="form-select library-filter-select" aria-label="Show studies">
           <option value="">Main Library</option>
-          <option value="studying">Studying</option>
+          <option value="studying">Not completed</option>
           <option value="completed">Completed</option>
           <option value="archived">Archived</option>
-          <option value="in-progress">In progress</option>
+          <option value="in-progress">Unfinished lessons</option>
         </select>
         <button type="button" id="libSelectBtn" class="lib-select-btn" aria-pressed="false">Select</button>
         <span id="libStudyCount" class="library-study-count" aria-live="polite"></span>
@@ -207,7 +207,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=100"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=101"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -296,7 +296,7 @@ router.post('/api/library/save', requireAuth, (req, res) => {
     // member's session, matched by content — never taken from the client), or
     // tags worked out from the study itself, which the backfill later refines.
     map:         takeGeneratedMap(req.session, content) || deriveMap({ topic, content }),
-    completedAt: null,                        // Studying until the member marks it complete
+    completedAt: null,                        // not completed until the member marks it complete
     shared:      isShared,                    // community-sharing flag (default false)
     sharedAt:    isShared ? now : null,       // stamp when first shared, for feed sort
     createdAt:   createdAt || now,
@@ -340,7 +340,7 @@ router.put('/api/library/:id', requireAuth, (req, res) => {
 });
 
 // ─── PUT /api/library/:id/completion ──────────────────────────────────────────
-// "Mark complete" / "Undo". A study is Studying (no completedAt — every study
+// "Mark complete" / "Undo". A study is not completed (no completedAt — every study
 // saved before this existed) or Completed (completedAt = when it was marked).
 // Only ever set by the member's own click: nothing marks a study complete on
 // its own. Owner only — the lookup is by id AND the session's userId.
@@ -358,7 +358,7 @@ router.put('/api/library/:id/completion', requireAuth, (req, res) => {
     // Marking an already-completed study again keeps its original date.
     if (!studies[idx].completedAt) studies[idx].completedAt = new Date().toISOString();
   } else {
-    studies[idx].completedAt = null;   // Undo: back to Studying, date cleared
+    studies[idx].completedAt = null;   // Undo: back to not completed, date cleared
   }
   writeStudies(studies);
 

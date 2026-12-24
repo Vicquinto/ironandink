@@ -2,7 +2,7 @@
   'use strict';
 
   // Study Map (routes/study-map.js) — the page's three views, its All /
-  // Studying / Completed filter, and "Not now" on a Revisit or Continue
+  // Not completed / Completed filter, and "Not now" on a Revisit or Continue
   // suggestion (also used by the Dashboard snapshot). All content is
   // rendered and escaped on the server; this only shows, hides and dismisses.
 
@@ -61,13 +61,13 @@
     });
   }
 
-  // All / Studying / Completed — one filter across all three views, remembered
+  // All / Not completed / Completed — one filter across all three views, remembered
   // the same way as the view. Entries carry data-status; groups with nothing
   // left are hidden; a section marked data-filterable="note" says so, one
   // marked "hide" is hidden; book tiles with no study in that state are quieted.
   var FILTER_KEY = 'ironink_study_map_filter';
   var FILTERS = ['all', 'studying', 'completed'];
-  var EMPTY_NOTE = { studying: 'No studies in progress here.', completed: 'No completed studies here yet.' };
+  var EMPTY_NOTE = { studying: 'Every study here is completed.', completed: 'No completed studies here yet.' };
 
   function initFilter() {
     var btns = document.querySelectorAll('.sm-filter-btn');

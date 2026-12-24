@@ -66,7 +66,7 @@
   }
 
   // ── Completed status ─────────────────────────────────────────────────────
-  // A study is Studying until the member marks it complete; Undo takes it back
+  // A study is not completed until the member marks it complete; Undo takes it back
   // (PUT /api/library/:id/completion — the server allows the study's owner only).
   // Nothing here ever marks a study complete without a click.
   function setCompletion(id, completed) {
@@ -100,7 +100,7 @@
       undo.type = 'button';
       undo.className = 'study-complete-undo';
       undo.textContent = 'Undo';
-      undo.title = 'Mark this study as still studying';
+      undo.title = 'Mark this study as not completed';
       undo.addEventListener('click', function () { onToggle(false, undo); });
       el.appendChild(done);
       el.appendChild(undo);

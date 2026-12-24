@@ -264,7 +264,7 @@ function renderNotesPage(req, res, { boot, tools, sub, banner, unavailable, scri
       <div class="sn-foot" id="snFoot"></div>
     </div>`,
     scripts: `<script src="/js/render-markdown.js?v=2"></script>
-<script src="/js/teacher-entry.js?v=11"></script>
+<script src="/js/teacher-entry.js?v=12"></script>
 <script src="/js/text-size.js?v=1"></script>
 <script>window.STUDY_NOTES_BOOT = ${inlineJson(boot)};</script>
 ${boot.canDiscuss ? '<script src="/js/study-discuss.js?v=1"></script>\n' : ''}<script src="/js/study-notes.js?v=10"></script>${scripts || ''}`,

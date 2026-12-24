@@ -15,7 +15,7 @@
   var selected        = new Set();   // ids of the selected cards (always ones in view)
   var visibleStudies  = [];          // the cards the current view shows, for Select all
   // Unfinished Teacher sessions (GET /api/teacher/in-progress): studyId ->
-  // [{ kind, updatedAt }], for the "In progress" view.
+  // [{ kind, updatedAt }], for the "Unfinished lessons" view (value "in-progress").
   var teacherProgress       = {};
   var teacherProgressLoaded = false;
   // Study Notes (GET /api/study-notes/available): whether this member has the page,
@@ -58,7 +58,7 @@
       .catch(function () {});
   }
   // In-progress Teacher sessions, fetched once. Best effort: without them the
-  // In progress view is simply empty. Only the member's own studies have cards.
+  // Unfinished lessons view is simply empty. Only the member's own studies have cards.
   function loadTeacherProgress() {
     fetch('/api/teacher/in-progress')
       .then(function (r) { return r.json(); })
@@ -175,7 +175,7 @@
             lineageBadge(s) +
             // Words and reading time, from the study's text (study-badges.js).
             (window.studyLengthLabel ? window.studyLengthLabel(s.content) : '') +
-            // The In progress view mixes archived studies in: say which.
+            // The Unfinished lessons view mixes archived studies in: say which.
             (showingInProgress && isArchived ? '<span class="study-card-archived" title="Archived in your Library">Archived</span>' : '') +
           '</div>' +
           tagsHtml +
@@ -233,7 +233,7 @@
       }
       if (infoLine.firstChild) card.insertBefore(infoLine, card.querySelector('.study-card-footer'));
 
-      // In progress view: one line per unfinished Teacher session, with its
+      // Unfinished lessons view: one line per unfinished Teacher session, with its
       // Continue link (opens the resume panel; never starts anything new).
       var progress = showingInProgress ? inProgressOf(id) : null;
       if (progress) {
@@ -1017,7 +1017,7 @@
   if (filterTagEl)    filterTagEl.addEventListener('input', applyFilters);
   if (filterRatingEl) filterRatingEl.addEventListener('change', applyFilters);
 
-  // All / Studying / Completed — remembered in this browser, like the Study
+  // Main Library / Not completed / Completed — remembered in this browser, like the Study
   // Map's filter (its own key).
   var STATUS_FILTER_KEY = 'ironink_library_status_filter';
   var filterStatusEl = document.getElementById('filterStatus');
@@ -1027,7 +1027,7 @@
       if (savedStatus === 'studying' || savedStatus === 'completed') filterStatusEl.value = savedStatus;
     } catch (e) {}
     // /library?view=in-progress or ?view=studying (the Dashboard's "See all")
-    // opens that view. In progress, like Archived, is never restored from the
+    // opens that view. Unfinished lessons, like Archived, is never restored from the
     // remembered choice; the parameter is dropped from the address.
     try {
       var viewUrl = new URL(window.location.href);
@@ -1045,7 +1045,7 @@
   }
 
   // ── Archive ────────────────────────────────────────────────────────────────
-  // Archive puts a study away: it leaves the main list (All / Studying /
+  // Archive puts a study away: it leaves the main list (Main Library / Not completed /
   // Completed) and shows under "Archived". Nothing else about it changes —
   // completion, sharing, notes, bookmarks, Teacher sessions, tags, rating,
   // lineage (routes/library.js). Every change is made here at once and undone
@@ -1206,7 +1206,7 @@
     libSelectBar.hidden = !selectMode || readerOpen();
     if (libSelectBtn) {
       libSelectBtn.setAttribute('aria-pressed', selectMode ? 'true' : 'false');
-      // No bulk Archive in the In progress view (it mixes archived and not).
+      // No bulk Archive in the Unfinished lessons view (it mixes archived and not).
       libSelectBtn.hidden = selectMode || inProgressView();
     }
     if (!selectMode) return;
@@ -1253,9 +1253,9 @@
     if (startHereNote) startHereNote.hidden = !startHereInCharge || readerOpen();
 
     // The view: Archived shows only archived studies; every other choice
-    // (All / Studying / Completed) only the ones not archived.
+    // (Main Library / Not completed / Completed) only the ones not archived.
     var viewArchived = statusVal === 'archived';
-    // In progress: studies with an unfinished Teacher session, archived or not.
+    // Unfinished lessons: studies with an unfinished Teacher session, archived or not.
     var viewInProgress = statusVal === 'in-progress';
     if (viewInProgress && selectMode) { selectMode = false; selected.clear(); }
     showingInProgress = viewInProgress;
@@ -1279,7 +1279,7 @@
     var emptyMsg = !allStudies.length
       ? 'No studies saved yet. Head to Study to generate your first study.'
       : !listed.length ? 'No other studies in your Library.'
-      : (viewInProgress && !inView.length) ? (teacherProgressLoaded ? 'No Teacher sessions in progress.' : 'Loading\u2026')
+      : (viewInProgress && !inView.length) ? (teacherProgressLoaded ? 'No unfinished Teacher lessons or understanding checks.' : 'Loading\u2026')
       : (viewArchived && !inView.length) ? 'Nothing archived yet.'
       : (!viewArchived && !inView.length) ? 'Every study is archived. Choose \u201cArchived\u201d to see them.'
       : 'No studies match these filters.';
@@ -1294,7 +1294,7 @@
     var hint = document.getElementById('libArchivedHint');
     if (hint) {
       var more = 0;
-      if (!viewArchived && !viewInProgress && tagVal) {   // In progress already includes archived
+      if (!viewArchived && !viewInProgress && tagVal) {   // Unfinished lessons already includes archived
         more = listed.filter(function (s) {
           if (s.archived !== true) return false;
           var tagOk    = s.tags && s.tags.some(function (t) { return t.toLowerCase().includes(tagVal); });

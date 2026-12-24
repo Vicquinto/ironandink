@@ -9449,7 +9449,7 @@ a.sm-book-tile.is-studied:hover { background: rgba(92,26,40,0.16); }
   white-space: nowrap;
 }
 
-/* Study Map: completion mark and the All / Studying / Completed filter */
+/* Study Map: completion mark and the All / Not completed / Completed filter */
 .sm-done { font-size: 0.8rem; color: var(--warm-brown); font-style: italic; white-space: nowrap; }
 .sm-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
 .sm-filter-label { font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--warm-brown); margin-right: 4px; }
@@ -9990,6 +9990,7 @@ a.sm-book-tile.is-studied.is-filtered-out {
   .library-filter-bar { flex-wrap: wrap; gap: 10px; }
   .library-filter-input { flex: 1 1 100%; max-width: none; }
   .library-filter-select { flex: 1 1 140px; width: auto; min-width: 0; padding-left: 10px; padding-right: 28px; }   /* room for "Main Library" */
+  #filterStatus { flex-basis: 176px; }   /* room for "Unfinished lessons"; on a very narrow phone the two dropdowns take a line each */
   .library-study-count { margin-left: 0; }
   .lib-select-btn,
   .lib-select-link,

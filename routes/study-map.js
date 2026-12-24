@@ -173,7 +173,7 @@ function groupsHtml(entries, opts) {
 function planHref(area) { return '/study?plan=' + encodeURIComponent(area); }
 
 // ── The three views ───────────────────────────────────────────────────────────
-// The All / Studying / Completed filter (public/js/study-map.js) works on the
+// The All / Not completed / Completed filter (public/js/study-map.js) works on the
 // rendered page: every entry carries data-status; a section marked
 // data-filterable="note" shows this note when the filter leaves it empty, and
 // one marked "hide" is hidden instead.
@@ -287,12 +287,12 @@ function revisitHtml(pick, compact) {
     </div>`;
 }
 
-// The All / Studying / Completed filter, shared by all three views.
+// The All / Not completed / Completed filter ("studying" is the stored value), shared by all three views.
 const FILTER_HTML = `
     <div class="sm-filter" role="group" aria-label="Show studies">
       <span class="sm-filter-label">Show</span>
       <button type="button" class="sm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" class="sm-filter-btn" data-filter="studying" aria-pressed="false">Studying</button>
+      <button type="button" class="sm-filter-btn" data-filter="studying" aria-pressed="false">Not completed</button>
       <button type="button" class="sm-filter-btn" data-filter="completed" aria-pressed="false">Completed</button>
     </div>`;
 
@@ -334,7 +334,7 @@ router.get('/study-map', requireAuth, (req, res) => {
     activeSection: 'study-map',
     title: 'Study Map',
     content,
-    scripts: '<script src="/js/study-map.js?v=4"></script>',
+    scripts: '<script src="/js/study-map.js?v=5"></script>',
   }));
 });
 
@@ -401,8 +401,8 @@ router.post('/api/study-map/revisit/dismiss', requireAuth, (req, res) => {
 //   ordered  — newest activity first: the latest of the study's own activity
 //              (lastTouched: saved, opened, completed, any Teacher session), its
 //              in-progress sessions' updatedAt, and its bookmark's updatedAt
-//   capped   — SNAP_MAX rows; more → "See all in your Library" (the In
-//              progress view when any extra row has a session, else Studying)
+//   capped   — SNAP_MAX rows; more → "See all in your Library" (the Unfinished
+//              lessons view when any extra row has a session, else Not completed)
 // Each row: the title (opens the study), then one muted line from whatever
 // applies — "Lesson in progress · Continue", "Understanding check in progress
 // · Continue", "Stopped at: <section>" — or no line at all.
