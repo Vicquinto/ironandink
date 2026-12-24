@@ -229,21 +229,25 @@ router.get('/api/library', requireAuth, (req, res) => {
 //                    title of one of the member's plans joins that plan's group. A
 //                    branch (Further Studies) is not from a plan.
 //   groupName      — sent only when the member changed the form's group field
-//   groupStudyId   — the form was used on a study something else had saved already
-//                    (a note, Teacher): the choice is for that one, and this is not linked
+// again: the study had been saved before (a note, a retry). It stays in its group
+// unless the member chose another.
 // Answers { linkedTo } when linked, { linkFailed } when it could not be, else {}.
-async function linkSavedStudy(req, study) {
-  const { generatedTopic, groupName, groupStudyId } = req.body;
+async function linkSavedStudy(req, study, again) {
+  const { generatedTopic, groupName } = req.body;
   const userId = req.session.userId;
   const title  = typeof generatedTopic === 'string' && !study.parentId ? generatedTopic : null;
   const chosen = typeof groupName === 'string';
-  const failed = chosen ? (linkedStudies.cleanName(groupName) ? 'planned' : groupStudyId ? 'unlink' : null) : 'unknown';
-  if (!chosen && !title) return {};
+  const failed = chosen ? (linkedStudies.cleanName(groupName) ? 'planned' : again ? 'unlink' : null) : title ? 'unknown' : null;
   try {
+    if (!chosen && again) {
+      const g = linkedStudies.groupsFor(userId, linkedStudies.ownStudyIds(userId)).find(x => x.studyIds.includes(study.id));
+      if (g) return { linkedTo: g.name };
+    }
+    if (!chosen && !title) return {};
     let r;
     if (!chosen) r = await linkedStudies.joinPlan(userId, study.id, title);
     else if (linkedStudies.cleanName(groupName).length > linkedStudies.NAME_MAX) throw new Error('group name too long');
-    else if (groupStudyId) r = await linkedStudies.setLink(userId, groupStudyId, { name: groupName, move: true });
+    else if (again) r = await linkedStudies.setLink(userId, study.id, { name: groupName, move: true });
     else r = await linkedStudies.linkAs(userId, study.id, title, groupName);
     if (r.error) throw new Error(r.error);
     return r.name ? { linkedTo: r.name } : {};
@@ -254,7 +258,34 @@ async function linkSavedStudy(req, study) {
   }
 }
 
+// The details a member can change on a saved study, from Edit Study or the Save to
+// Library form. Only what is given changes.
+function applyDetails(study, { topic, tags, rating, shared }) {
+  if (topic !== undefined) study.topic = String(topic).trim();
+  if (tags !== undefined) {
+    study.tags = String(tags).split(',').map(t => t.trim()).filter(Boolean);
+  }
+  if (rating !== undefined) {
+    study.rating = Math.min(5, Math.max(0, parseInt(rating) || 0));
+  }
+  if (shared !== undefined) {
+    const nextShared = shared === true;
+    // Stamp sharedAt only on the private → shared transition so the community
+    // feed can sort by "when shared". Leave the original stamp if already shared.
+    if (nextShared && study.shared !== true) {
+      study.sharedAt = new Date().toISOString();
+    }
+    study.shared = nextShared;
+  }
+}
+
+const SAVE_ID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 // ─── POST /api/library/save ──────────────────────────────────────────────────
+// saveId: the id given to a study when it was generated (routes/study.js), sent with
+// every save of it, so it is saved once however many saves arrive. A later one from
+// the form (fromForm) gives the saved study the form's details; any other leaves it
+// as it is. Its text, notes, marks and dates are never touched.
 router.post('/api/library/save', requireAuth, async (req, res) => {
   const { topic, content, translation, tags, rating, studyLength, studyLevel, studyType, createdAt, shared } = req.body;
   if (!topic || !content) {
@@ -264,6 +295,18 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
   const parsedTags = Array.isArray(tags)
     ? tags.map(t => t.trim()).filter(Boolean)
     : (tags || '').split(',').map(t => t.trim()).filter(Boolean);
+
+  const studies = readStudies();
+  const saveId  = typeof req.body.saveId === 'string' && SAVE_ID_RE.test(req.body.saveId) ? req.body.saveId : null;
+  const holder  = saveId ? studies.find(s => s.id === saveId) : null;
+  if (holder && holder.userId === req.session.userId) {
+    if (req.body.fromForm === true) {
+      applyDetails(holder, { topic, tags: parsedTags.join(','), rating, shared: shared === true });
+      writeStudies(studies);
+    }
+    const link = mayUseLinkedStudies(req) ? await linkSavedStudy(req, holder, true) : {};
+    return res.json({ success: true, study: holder, ...keptFlag(holder), ...link });
+  }
 
   const userSettings = req.session.user && req.session.user.settings;
   const validLevels  = ['foundations', 'journeyman', 'scholar'];
@@ -302,7 +345,7 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
   if (parentId && resolvedType === 'explore') resolvedType = 'pathway';
 
   const study = {
-    id:          randomUUID(),
+    id:          saveId && !holder ? saveId : randomUUID(),
     userId:      req.session.userId,
     topic:       topic.trim(),
     content,
@@ -336,11 +379,10 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
     savedAt:     now,
   };
 
-  const studies = readStudies();
   studies.push(study);
   writeStudies(studies);
 
-  const link = mayUseLinkedStudies(req) ? await linkSavedStudy(req, study) : {};
+  const link = mayUseLinkedStudies(req) ? await linkSavedStudy(req, study, false) : {};
 
   res.json({ success: true, study, ...keptFlag(study), ...link });
 });
@@ -354,22 +396,7 @@ router.put('/api/library/:id', requireAuth, (req, res) => {
   );
   if (idx === -1) return res.status(404).json({ success: false, error: 'Study not found.' });
 
-  if (topic !== undefined) studies[idx].topic = String(topic).trim();
-  if (tags !== undefined) {
-    studies[idx].tags = String(tags).split(',').map(t => t.trim()).filter(Boolean);
-  }
-  if (rating !== undefined) {
-    studies[idx].rating = Math.min(5, Math.max(0, parseInt(rating) || 0));
-  }
-  if (shared !== undefined) {
-    const nextShared = shared === true;
-    // Stamp sharedAt only on the private → shared transition so the community
-    // feed can sort by "when shared". Leave the original stamp if already shared.
-    if (nextShared && studies[idx].shared !== true) {
-      studies[idx].sharedAt = new Date().toISOString();
-    }
-    studies[idx].shared = nextShared;
-  }
+  applyDetails(studies[idx], { topic, tags, rating, shared });
   writeStudies(studies);
   res.json({ success: true, study: studies[idx], ...keptFlag(studies[idx]) });
 });

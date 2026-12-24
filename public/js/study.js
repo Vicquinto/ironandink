@@ -1097,7 +1097,7 @@
   // been saved some other way, the group it is in.
   var saveGroupInput = document.getElementById('saveGroupInput');
   var groupFilled  = null;    // what the field was filled with; null until loaded, or if it couldn't be
-  var groupTouched = false, groupSeq = 0, savingForm = false;
+  var groupTouched = false, groupSeq = 0;
   function openGroupField() {
     if (!saveGroupInput) return;
     saveGroupInput.value = '';
@@ -1130,11 +1130,9 @@
   // left as it was filled in sends nothing: the study links as it would without the form.
   function addGroupChoice(body) {
     if (!saveGroupInput) return;
-    if (savedStudyId) delete body.generatedTopic;   // that study has been linked already
     var name = window.__ironLinkedNames.clean(saveGroupInput.value);
     if (groupFilled === null || name === groupFilled) return;
     body.groupName = name;
-    if (savedStudyId) body.groupStudyId = savedStudyId;
   }
 
   // The saved message, with what became of the link. The longer ones stay longer.
@@ -1149,11 +1147,21 @@
     } else showToast(msg);
   }
 
+  // True once `guide` is no longer the study in hand: another is on screen or being
+  // written. A save that finishes late must not touch that one.
+  function movedOn(guide) { return studyInProgress || !!(currentGuide && currentGuide !== guide); }
+
   // ── Confirm save ───────────────────────────────────────────────────────────
+  // Every save of a study carries its saveId, so the server saves it once: if a note
+  // or another tool saved it first, this updates that same study.
+  var savingForm = false;
   confirmSaveBtn.addEventListener('click', async function () {
-    if (!currentGuide || savingForm) return;
+    if (!currentGuide || savingForm) return;   // a second press while the first is saving
+    var guide = currentGuide;
 
     var body = {
+      saveId:      savedStudyId || currentGuide.saveId,
+      fromForm:    true,
       topic:       saveTopicInput.value.trim() || currentGuide.topic,
       content:     currentGuide.content,
       translation: currentGuide.translation,
@@ -1171,7 +1179,7 @@
     };
     addGeneratedTopic(body);
     addGroupChoice(body);
-    savingForm = !!saveGroupInput;   // a second press must not save, and link, a second copy
+    savingForm = true;
 
     try {
       var res  = await fetch('/api/library/save', {
@@ -1182,11 +1190,13 @@
       var data = await res.json();
 
       if (data.success) {
-        studyGenerated = false;
-        currentGuide = null;
-        topicInput.value = '';
-        checkExisting();   // clears a notice left for the old topic
-        showState('browser');
+        if (!movedOn(guide)) {
+          studyGenerated = false;
+          currentGuide = null;
+          topicInput.value = '';
+          checkExisting();   // clears a notice left for the old topic
+          showState('browser');
+        }
         showSaved(data.kept ? 'Saved. This study is kept in Admin > Start here.'
           : body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.', data);
       } else {
@@ -1208,7 +1218,7 @@
   function markStudySaved(study) {
     savedStudyId   = study.id;
     studyGenerated = false;                 // draft is persisted → drop the unload guard
-    // Reflect the saved state so the user can't create a duplicate via Save to Library.
+    // Reflect the saved state.
     if (saveLibraryBtn) {
       saveLibraryBtn.textContent = 'Saved to Library ✓';
       saveLibraryBtn.disabled    = true;
@@ -1241,7 +1251,9 @@
       if (!currentGuide) { onDone(new Error('No study to save.')); return; }
       if (savedStudyId)  { onDone(null, { id: savedStudyId, title: currentGuide.topic }); return; }
 
+      var guide = currentGuide;
       var body = {
+        saveId:      currentGuide.saveId,
         topic:       currentGuide.topic,
         content:     currentGuide.content,
         translation: currentGuide.translation,
@@ -1267,7 +1279,7 @@
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (data.success && data.study) {
-            markStudySaved(data.study);
+            if (!movedOn(guide)) markStudySaved(data.study);
             showSaved('Saved to Library.', data);
             onDone(null, { id: data.study.id, title: data.study.topic });
           } else {

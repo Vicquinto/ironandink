@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const Anthropic = require('@anthropic-ai/sdk');
 const { aiRequest, ours, typed } = require('../lib/ai-text');
+const { randomUUID } = require('crypto');
 const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
 const { mayUseLinkedStudies } = require('./linked-studies');
 const { NAME_MAX } = require('../lib/linked-studies');
@@ -359,7 +360,7 @@ router.get('/study', requireAuth, (req, res) => {
     tour: 'study',
     title: 'Study',
     content,
-    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/study.js?v=48"></script><script src="/js/study-planner.js?v=9"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=108"></script>
+    scripts: `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/study.js?v=49"></script><script src="/js/study-planner.js?v=9"></script><script src="/js/study-ideas.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=108"></script>
 <script>
 window.IS_ADMIN        = ${isAdmin};
 window.STUDY_VERSES    = ${inlineJson(getVersePool())};
@@ -877,7 +878,9 @@ router.post('/api/study/generate', requireAuth, async (req, res) => {
         console.error('[study-gen] meter increment failed:', meterErr.message);
       }
 
-      return sendJson({ success: true, content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(resolvedReadingLevel ? { readingLevel: resolvedReadingLevel } : {}), ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
+      // saveId: the id this study is saved under, so saving it twice saves it once
+      // (routes/library.js POST /api/library/save).
+      return sendJson({ success: true, saveId: randomUUID(), content, topic: topic.trim(), translation, studyLength, studyLevel: resolvedStudyLevel, studyType: resolvedStudyType, ...(resolvedReadingLevel ? { readingLevel: resolvedReadingLevel } : {}), ...(studiesRemaining !== undefined ? { studiesRemaining } : {}) });
     } catch (err) {
       if (err.isRefusal || isContentFilterError(err)) {
         console.log(`[study-gen] API call ${attempt} finished in ${Date.now() - attemptStart}ms — filtered`);
