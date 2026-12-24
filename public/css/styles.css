@@ -10785,6 +10785,10 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
 .lib-linked-line { margin: 8px 0 4px; color: var(--warm-brown); font-size: 0.92rem; line-height: 1.7; overflow-wrap: anywhere; }
 .lib-linked-line a { color: var(--accent); }
 .sm-entry-num { color: var(--warm-brown); font-size: 0.92rem; }
+.sm-entry--numbered { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; }
+.sm-entry--numbered .sm-entry-num { flex: 0 0 1.7em; }
+.sm-entry-body { flex: 1 1 auto; min-width: 0; }
+.sm-entry-body .sm-entry-actions { margin-top: 4px; white-space: normal; }
 @media (max-width: 600px) {
   .sm-tabs--four .lib-tab { flex: 1 1 auto; min-height: 44px; padding: 8px 6px 10px; font-size: 0.75rem; letter-spacing: 0.03em; }
   .lib-linked-line a { display: inline-block; padding: 8px 0; }

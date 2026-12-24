@@ -139,11 +139,17 @@ function entryHtml(e, opts) {
   const done = e.completedAt
     ? `<span class="sm-done" title="${escapeHtml('Completed ' + fmtDate(e.completedAt))}">&#10003; Completed ${escapeHtml(fmtDate(e.completedAt))}</span>`
     : '';
+  // A numbered entry (Linked Studies) keeps its number in a column of its own, so
+  // every line of the study starts under its title.
+  const open  = o.number ? `<span class="sm-entry-num">${o.number}.</span>
+          <div class="sm-entry-body">
+          ` : '';
+  const close = o.number ? `
+          </div>` : '';
   return `
-        <li class="sm-entry" data-status="${statusOf(e)}">
-          <div class="sm-entry-main">
-            ${o.number ? `<span class="sm-entry-num">${o.number}.</span>
-            ` : ''}<a class="sm-entry-title" href="${escapeHtml(openHref(e))}">${escapeHtml(e.topic)}</a>
+        <li class="sm-entry${o.number ? ' sm-entry--numbered' : ''}" data-status="${statusOf(e)}">
+          ${open}<div class="sm-entry-main">
+            <a class="sm-entry-title" href="${escapeHtml(openHref(e))}">${escapeHtml(e.topic)}</a>
             ${archivedTag(e)}
             <span class="sm-entry-date">${escapeHtml(fmtDate(e.savedAt))}</span>
             ${done}
@@ -154,7 +160,7 @@ function entryHtml(e, opts) {
             <a href="${escapeHtml(openHref(e))}">Open</a>
             <span class="sm-sep" aria-hidden="true">&#183;</span>
             <a href="${escapeHtml(checkHref(e))}">Check my understanding</a>
-          </div>
+          </div>${close}
         </li>`;
 }
 
