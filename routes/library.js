@@ -209,7 +209,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=106"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=107"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -222,6 +222,37 @@ router.get('/api/library', requireAuth, (req, res) => {
   const view = startHere.libraryView(req.session.userId, studies);
   res.json({ success: true, studies, ...(view ? { startHere: view } : {}) });
 });
+
+// Linked Studies, for a study just saved. The study is already saved, so a failure
+// here only says so. From the body:
+//   generatedTopic — the subject it was generated from, whatever it is saved as. A
+//                    title of one of the member's plans joins that plan's group. A
+//                    branch (Further Studies) is not from a plan.
+//   groupName      — sent only when the member changed the form's group field
+//   groupStudyId   — the form was used on a study something else had saved already
+//                    (a note, Teacher): the choice is for that one, and this is not linked
+// Answers { linkedTo } when linked, { linkFailed } when it could not be, else {}.
+async function linkSavedStudy(req, study) {
+  const { generatedTopic, groupName, groupStudyId } = req.body;
+  const userId = req.session.userId;
+  const title  = typeof generatedTopic === 'string' && !study.parentId ? generatedTopic : null;
+  const chosen = typeof groupName === 'string';
+  const failed = chosen ? (linkedStudies.cleanName(groupName) ? 'planned' : groupStudyId ? 'unlink' : null) : 'unknown';
+  if (!chosen && !title) return {};
+  try {
+    let r;
+    if (!chosen) r = await linkedStudies.joinPlan(userId, study.id, title);
+    else if (linkedStudies.cleanName(groupName).length > linkedStudies.NAME_MAX) throw new Error('group name too long');
+    else if (groupStudyId) r = await linkedStudies.setLink(userId, groupStudyId, { name: groupName, move: true });
+    else r = await linkedStudies.linkAs(userId, study.id, title, groupName);
+    if (r.error) throw new Error(r.error);
+    return r.name ? { linkedTo: r.name } : {};
+  } catch (err) {
+    console.error('Linked Studies link failed:', err.message);
+    const how = err.planned ? 'planned' : failed;
+    return how ? { linkFailed: how } : {};
+  }
+}
 
 // ─── POST /api/library/save ──────────────────────────────────────────────────
 router.post('/api/library/save', requireAuth, async (req, res) => {
@@ -309,20 +340,7 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
   studies.push(study);
   writeStudies(studies);
 
-  // Linked Studies: a study generated from a title in one of the member's plans joins
-  // that plan's group. generatedTopic is the subject it was generated from, whatever
-  // it is saved as. A branch (Further Studies) is not from a plan. The study is
-  // already saved, so a failure here only says so.
-  let link = {};
-  if (typeof req.body.generatedTopic === 'string' && !parentId && mayUseLinkedStudies(req)) {
-    try {
-      const joined = await linkedStudies.joinPlan(req.session.userId, study.id, req.body.generatedTopic);
-      if (joined.name) link = { linkedTo: joined.name };
-    } catch (err) {
-      console.error('Linked Studies join failed:', err.message);
-      link = { linkFailed: err.planned ? 'planned' : 'unknown' };
-    }
-  }
+  const link = mayUseLinkedStudies(req) ? await linkSavedStudy(req, study) : {};
 
   res.json({ success: true, study, ...keptFlag(study), ...link });
 });

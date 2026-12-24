@@ -789,6 +789,8 @@
         try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (e) {}
         return true;
       },
+      // A study was linked on saving, perhaps under a new group name (study.js).
+      linksChanged: refreshLinkLine,
       // Study Ideas changed on this page (added, edited or deleted there):
       // re-check the Saved labels if the planner is showing.
       ideasChanged: function () {

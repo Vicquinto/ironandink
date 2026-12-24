@@ -1,7 +1,7 @@
 const express   = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth, getIsAdmin } = require('./layout');
-const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink, checkPlan, savePlan, previewPlan } = require('../lib/linked-studies');
+const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink, checkPlan, savePlan, previewPlan, plannedName } = require('../lib/linked-studies');
 
 // Linked Studies (lib/linked-studies.js): read and changed from the Library's Edit
 // Study panel, shown on the Study Map, and filled by Plan a Study's plans. userId is always the session's, and only the
@@ -27,8 +27,8 @@ const writeLimiter = rateLimit({
   legacyHeaders:   false,
 });
 
-function sendGroups(res, userId) {
-  res.json({ success: true, groups: groupsFor(userId, ownStudyIds(userId)) });
+function sendGroups(res, userId, more) {
+  res.json({ success: true, groups: groupsFor(userId, ownStudyIds(userId)), ...more });
 }
 function unavailable(res, err) {
   console.error('[linked-studies]', err.message);
@@ -36,8 +36,11 @@ function unavailable(res, err) {
 }
 
 // ─── GET /api/linked-studies ──────────────────────────────────────────────────
+// ?topic=<what a study was generated from> also answers with `planned`: the name its
+// plan would link it as, or '' (the Study page's Save to Library form).
 router.get('/api/linked-studies', requireAuth, gate, (req, res) => {
-  try { sendGroups(res, req.session.userId); }
+  const { topic } = req.query;
+  try { sendGroups(res, req.session.userId, typeof topic === 'string' ? { planned: plannedName(req.session.userId, topic) } : {}); }
   catch (err) { unavailable(res, err); }
 });
 

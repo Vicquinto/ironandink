@@ -427,6 +427,17 @@
   var linkedAsking = false;  // the rename-or-move question is up, so the popup stays open
 
   function linkedClean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  // A field's suggestions: the names of the member's groups.
+  function fillGroupNames(list, groups) {
+    list.textContent = '';
+    (groups || []).forEach(function (x) {
+      var o = document.createElement('option');
+      o.value = x.name;
+      list.appendChild(o);
+    });
+  }
+  // Also for the Study page's Save to Library form (study.js).
+  window.__ironLinkedNames = { clean: linkedClean, fill: fillGroupNames };
   function linkedKey(s) { return linkedClean(s).toLowerCase(); }
   function linkedGroupOf(id) {
     return (linkedGroups || []).find(function (g) { return g.studyIds.indexOf(id) !== -1; }) || null;
@@ -492,13 +503,7 @@
     order.value = linkedEdit.place;
     name.disabled = order.disabled = !linkedGroups;
     linkedMsg('');
-    var list = editPopup.querySelector('#cardEditGroups');
-    list.textContent = '';
-    (linkedGroups || []).forEach(function (x) {
-      var o = document.createElement('option');
-      o.value = x.name;
-      list.appendChild(o);
-    });
+    fillGroupNames(editPopup.querySelector('#cardEditGroups'), linkedGroups);
   }
   function openLinkedFields(studyId) {
     fillLinkedFields(studyId);

@@ -1060,6 +1060,7 @@
     if (saveShareInput) saveShareInput.checked = false;
     selectedRating = 0;
     highlightStars(0);
+    openGroupField();
     showState('save');
   });
 
@@ -1074,10 +1075,58 @@
   function addGeneratedTopic(body) {
     if (window.PLANNER_BOOT && window.PLANNER_BOOT.linked) body.generatedTopic = currentGuide.topic;
   }
+  // The Save to Library form's group field; not on the page for anyone else. It is
+  // filled with the group the study's plan would link it to or, once the study has
+  // been saved some other way, the group it is in.
+  var saveGroupInput = document.getElementById('saveGroupInput');
+  var groupFilled  = null;    // what the field was filled with; null until loaded, or if it couldn't be
+  var groupTouched = false, groupSeq = 0, savingForm = false;
+  function openGroupField() {
+    if (!saveGroupInput) return;
+    saveGroupInput.value = '';
+    saveGroupInput.disabled = true;
+    groupFilled = null;
+    groupTouched = false;
+    loadGroupField();
+  }
+  function loadGroupField() {
+    var my = ++groupSeq, savedId = savedStudyId;
+    var topic = savedId || currentGuide.parentId ? null : currentGuide.topic;   // a branch is not from a plan
+    fetch('/api/linked-studies' + (topic ? '?topic=' + encodeURIComponent(topic) : ''))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (my !== groupSeq) return;
+        if (!d || !d.success) throw new Error('unavailable');
+        window.__ironLinkedNames.fill(document.getElementById('saveGroupNames'), d.groups);
+        var inGroup = d.groups.find(function (g) { return g.studyIds.indexOf(savedId) !== -1; });
+        groupFilled = savedId ? (inGroup ? inGroup.name : '') : d.planned || '';
+        if (!groupTouched) saveGroupInput.value = groupFilled;
+        saveGroupInput.disabled = false;
+        document.getElementById('saveGroupNote').hidden = true;
+      })
+      .catch(function () {
+        if (my === groupSeq) document.getElementById('saveGroupNote').hidden = groupFilled !== null;
+      });
+  }
+  if (saveGroupInput) saveGroupInput.addEventListener('input', function () { groupTouched = true; });
+  // What the form's field adds to the save (routes/library.js linkSavedStudy). A name
+  // left as it was filled in sends nothing: the study links as it would without the form.
+  function addGroupChoice(body) {
+    if (!saveGroupInput) return;
+    if (savedStudyId) delete body.generatedTopic;   // that study has been linked already
+    var name = window.__ironLinkedNames.clean(saveGroupInput.value);
+    if (groupFilled === null || name === groupFilled) return;
+    body.groupName = name;
+    if (savedStudyId) body.groupStudyId = savedStudyId;
+  }
+
   // The saved message, with what became of the link. The longer ones stay longer.
   function showSaved(msg, data) {
+    if (data.linkedTo && window.__ironStudyPlanner && window.__ironStudyPlanner.linksChanged) window.__ironStudyPlanner.linksChanged();
     if (data.linkedTo) showToast(msg + ' Linked to ' + data.linkedTo + '.', false, 5000);
-    else if (data.linkFailed) {
+    else if (data.linkFailed === 'unlink') {
+      showToast(msg + ' It couldn\u2019t be taken out of its group. You can do that with the pencil in your Library.', false, 9000);
+    } else if (data.linkFailed) {
       showToast(msg + (data.linkFailed === 'planned' ? ' It couldn\u2019t be linked to its group.'
         : ' If it is part of a plan, it couldn\u2019t be linked.') + ' You can link it with the pencil in your Library.', false, 9000);
     } else showToast(msg);
@@ -1085,7 +1134,7 @@
 
   // ── Confirm save ───────────────────────────────────────────────────────────
   confirmSaveBtn.addEventListener('click', async function () {
-    if (!currentGuide) return;
+    if (!currentGuide || savingForm) return;
 
     var body = {
       topic:       saveTopicInput.value.trim() || currentGuide.topic,
@@ -1104,6 +1153,8 @@
       createdAt:   new Date().toISOString(),
     };
     addGeneratedTopic(body);
+    addGroupChoice(body);
+    savingForm = !!saveGroupInput;   // a second press must not save, and link, a second copy
 
     try {
       var res  = await fetch('/api/library/save', {
@@ -1126,6 +1177,8 @@
       }
     } catch (err) {
       showToast('Error: ' + err.message, true);
+    } finally {
+      savingForm = false;
     }
   });
 
@@ -1156,6 +1209,8 @@
       window.__notepad.injectMarkers(guideBody, study.id);
     }
     if (window.IronInkStudyMarks) window.IronInkStudyMarks.setId(guideBody, study.id);
+    // Saved while the form is open: show the group it has just gone to.
+    if (saveGroupInput && savePanel.style.display === 'block') loadGroupField();
   }
 
   window.__ironStudyDraft = {
