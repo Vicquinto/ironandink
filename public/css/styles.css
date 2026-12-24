@@ -10139,6 +10139,11 @@ a.sm-book-tile.is-studied.is-filtered-out {
 #studyCardsGrid .study-card-info .study-card-place { flex: 0 1 auto; min-width: 0; margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #studyCardsGrid .study-card-info .study-card-teacher-go { flex: none; white-space: nowrap; }
 #studyCardsGrid .study-card-teacher { margin-top: 2px; }
+/* Linked Studies: "Study 2 · <group>" on one line. Only the name gives way. */
+#studyCardsGrid .study-card-linked { margin: 0 0 4px; min-width: 0; }
+#studyCardsGrid .study-card-linked .study-card-teacher-go { display: inline-flex; justify-content: flex-start; max-width: 100%; vertical-align: top; }
+.study-card-linked-num { flex: none; white-space: pre; }
+.study-card-linked-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #studyCardsGrid .study-card-footer { padding-top: 4px; }
 #studyCardsGrid .study-card-footer .card-header-btns { margin-top: 0; padding-top: 2px; }
 /* Select mode has no footer, so the bottom padding matches the top. */

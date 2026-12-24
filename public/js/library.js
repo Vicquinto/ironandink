@@ -211,6 +211,8 @@
         if (cut) titleEl.title = study.topic || ''; else titleEl.removeAttribute('title');
       });
 
+      drawCardLink(card);
+
       // One quiet line: "Stopped at" for a study with a saved place (text set as
       // text; a long section name is shortened) and the Study Notes link.
       var infoLine = document.createElement('div');
@@ -266,7 +268,7 @@
       // is only a second line of defence.
       card.addEventListener('click', function (e) {
         if (selectMode) return;
-        // A Teacher Continue or Study Notes link navigates on its own.
+        // A Teacher Continue, Study Notes or Linked Studies link navigates on its own.
         if (e.target.closest && e.target.closest('.study-card-teacher-go')) return;
         if (e.target.classList.contains('card-edit-btn') ||
             e.target.classList.contains('card-idea-btn') ||
@@ -448,8 +450,40 @@
       .then(function (r) { return r.json(); })
       .then(function (d) { linkedGroups = d && d.success && Array.isArray(d.groups) ? d.groups : null; })
       .catch(function () { linkedGroups = null; })
-      .then(syncLinkedLine);
+      .then(syncLinked);
   }
+  // Everything on the page that shows a group, after the groups were read or changed.
+  function syncLinked() {
+    syncLinkedLine();
+    document.querySelectorAll('#studyCardsGrid .study-card').forEach(drawCardLink);
+  }
+  // A card's line under its word count, "Study 2 · <group>", when its study is in a
+  // group: the number the Study Map gives it, and a link there. Styles shorten a long
+  // name; the text keeps all of it.
+  function drawCardLink(card) {
+    if (!linkedLine) return;
+    var old = card.querySelector('.study-card-linked');
+    if (old) old.remove();
+    var id = card.dataset.id, g = linkedGroupOf(id);
+    if (!g) return;
+    var line = document.createElement('div');
+    line.className = 'study-card-teacher study-card-linked';
+    var a = document.createElement('a');
+    a.className = 'study-card-teacher-go';
+    a.href = linkedHref(g);
+    var num = document.createElement('span');
+    num.className = 'study-card-linked-num';
+    num.textContent = 'Study ' + (g.studyIds.indexOf(id) + 1) + ' \u00b7 ';
+    var name = document.createElement('span');
+    name.className = 'study-card-linked-name';
+    name.textContent = g.name;
+    a.appendChild(num);
+    a.appendChild(name);
+    a.title = a.textContent;
+    line.appendChild(a);
+    card.querySelector('.study-card-meta').insertAdjacentElement('afterend', line);
+  }
+  function linkedHref(g) { return '/study-map#linked-' + encodeURIComponent(g.id); }
   // The open study's line, when its group has another study to go to.
   function syncLinkedLine() {
     if (!linkedLine) return;
@@ -459,7 +493,7 @@
     if (linkedLine.hidden) return;
     linkedLine.appendChild(document.createTextNode('Linked Studies: '));
     var a = document.createElement('a');
-    a.href = '/study-map#linked-' + encodeURIComponent(g.id);
+    a.href = linkedHref(g);
     a.textContent = g.name;
     linkedLine.appendChild(a);
   }
@@ -558,7 +592,7 @@
       .then(function (d) {
         if (!d || !d.success) return (d && d.error) || 'Please try again.';
         linkedGroups = d.groups;
-        syncLinkedLine();
+        syncLinked();
         return '';
       })
       .catch(function () { return 'Please try again.'; });
