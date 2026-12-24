@@ -202,29 +202,36 @@
       var id    = card.dataset.id;
       var study = allStudies.find(function (s) { return s.id === id; }) || {};
 
-      // One quiet line for a study with a saved place (text set as text).
+      // The card shortens a long title with "..." (styles only: the heading still
+      // holds all of it, for screen readers). Then, and only then, hovering shows it.
+      var titleEl = card.querySelector('.study-card-title');
+      titleEl.addEventListener('mouseenter', function () {
+        var cut = titleEl.scrollWidth > titleEl.clientWidth || titleEl.scrollHeight > titleEl.clientHeight;
+        if (cut) titleEl.title = study.topic || ''; else titleEl.removeAttribute('title');
+      });
+
+      // One quiet line: "Stopped at" for a study with a saved place (text set as
+      // text; a long section name is shortened) and the Study Notes link.
+      var infoLine = document.createElement('div');
+      infoLine.className = 'study-card-teacher study-card-info';
       var place = Object.prototype.hasOwnProperty.call(studyBookmarks, id) ? studyBookmarks[id] : null;
       if (place) {
-        var placeLine = document.createElement('div');
+        var placeLine = document.createElement('span');
         placeLine.className = 'study-card-place';
         placeLine.textContent = 'Stopped at: ' + (place.sectionTitle || 'your saved place');
-        var metaEl = card.querySelector('.study-card-meta');
-        if (metaEl && metaEl.nextSibling) card.insertBefore(placeLine, metaEl.nextSibling);
-        else card.appendChild(placeLine);
+        placeLine.title = placeLine.textContent;
+        infoLine.appendChild(placeLine);
       }
 
       // Study Notes, when this study has something there.
       if (studyNotesAllowed && studyNotesIds.has(id)) {
-        var snLine = document.createElement('div');
-        snLine.className = 'study-card-teacher';
         var snLink = document.createElement('a');
         snLink.className = 'study-card-teacher-go';
         snLink.href = studyNotesHref(id);
         snLink.textContent = 'Study Notes';
-        snLine.appendChild(snLink);
-        var snFooter = card.querySelector('.study-card-footer');
-        if (snFooter) card.insertBefore(snLine, snFooter); else card.appendChild(snLine);
+        infoLine.appendChild(snLink);
       }
+      if (infoLine.firstChild) card.insertBefore(infoLine, card.querySelector('.study-card-footer'));
 
       // In progress view: one line per unfinished Teacher session, with its
       // Continue link (opens the resume panel; never starts anything new).

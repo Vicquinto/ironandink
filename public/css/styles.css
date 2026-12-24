@@ -10118,6 +10118,38 @@ a.sm-book-tile.is-studied.is-filtered-out {
   }
 }
 
+/* ─── Library study cards: compact (Studies tab only) ───────────────────────
+   Everything here is under #studyCardsGrid, so the Dialogues cards, which share
+   .study-card, keep their own spacing. No text size is set here. A row is as tall
+   as its fullest card; the footer's margin-top:auto lines the actions up. */
+#studyCardsGrid .study-card { padding: 14px 18px 6px; }
+#studyCardsGrid .study-card-header { margin-bottom: 4px; }
+/* One line, then "..." (two on a phone, below). The heading keeps its full text. */
+#studyCardsGrid .study-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studyCardsGrid .study-card-meta { gap: 4px 7px; margin-bottom: 4px; }
+#studyCardsGrid .study-card-meta > * { white-space: nowrap; }
+#studyCardsGrid .study-card-tags { gap: 4px 5px; margin-bottom: 4px; }
+#studyCardsGrid .tag-badge { max-width: 100%; overflow-wrap: anywhere; }   /* a long tag wraps, never cut */
+/* "Stopped at: ..." and Study Notes: only the section name gives way. */
+#studyCardsGrid .study-card-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#studyCardsGrid .study-card-info .study-card-place { flex: 0 1 auto; min-width: 0; margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studyCardsGrid .study-card-info .study-card-teacher-go { flex: none; white-space: nowrap; }
+#studyCardsGrid .study-card-teacher { margin-top: 2px; }
+#studyCardsGrid .study-card-footer { padding-top: 4px; }
+#studyCardsGrid .study-card-footer .card-header-btns { margin-top: 0; padding-top: 2px; }
+/* Select mode has no footer, so the bottom padding matches the top. */
+#studyCardsGrid.is-selecting .study-card { padding-bottom: 14px; }
+#studyCardsGrid.is-selecting .study-card-header { align-items: center; }
+@media (max-width: 600px) {
+  #studyCardsGrid .study-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+}
+
 /* ─── LANGUAGES (routes/languages.js, lang-lesson.js, lang-review.js) ────────
    Course cards, the lesson list, the lesson page's materials pane (the
    Teacher page's split view supplies the layout) and vocabulary review. Greek
