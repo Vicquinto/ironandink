@@ -260,19 +260,13 @@
   }
 
   // ── The link: shown after sharing and when changing a share ──────────────
-  // Returns a function that points it at the share as it is now.
+  // It opens the study, whatever else is shared.
   function linkRow(box, share) {
-    if (!share || !share.url) return function () {};
-    var url;
-    var label = el('label', 'ss-label');
+    if (!share || !share.url) return;
+    var url = window.location.origin + share.url;
+    var label = el('label', 'ss-label', 'Link to this study');
     var input = el('input', 'form-input ss-link');
-    input.type = 'text'; input.readOnly = true; input.id = 'ssLink';
-    function point(s) {
-      url = window.location.origin + s.url;
-      label.textContent = s.studyOnly ? 'Link to the study' : 'Link to these Study Notes';
-      input.value = url;
-    }
-    point(share);
+    input.type = 'text'; input.readOnly = true; input.value = url; input.id = 'ssLink';
     label.htmlFor = input.id;
     var status = el('p', 'ss-status');
     status.setAttribute('role', 'status');
@@ -290,14 +284,13 @@
     wrap.appendChild(input);
     wrap.appendChild(copy);
     [label, wrap, status].forEach(function (n) { box.appendChild(n); });
-    return point;
   }
 
   // messageSent: true (a Message with the link went to them), false (it couldn't
   // be sent), null (nothing new was shared, so no message).
   function doneView(name, share, messageSent) {
     setView('Shared with ' + name, function (box) {
-      var what = share && share.studyOnly ? 'this study' : 'these Study Notes';
+      var what = share && share.studyOnly ? 'this study' : 'this study and your Study Notes';
       var text = messageSent === true
         ? 'They’ll get a message from you in Messages with the link, and can also find ' + what + ' in their Library, under Shared with me.'
         : messageSent === false
@@ -319,7 +312,7 @@
     else dlg.opener = opener;
     setView('Shared with ' + share.name, function (box) {
       if (!share.active) box.appendChild(el('p', 'ss-text', 'This member’s account is not active, so they can’t see this now.'));
-      var get, prev, save, point;
+      var get, prev, save;
       function changed() { prev.update(); save.disabled = false; }
       get = ticks(box, share.parts, function () { changed(); });
       prev = previewLink(function () { return get(); });
@@ -336,7 +329,6 @@
             drawLine();
             status.textContent = 'Saved. ' + share.name + (anyTicked(parts) ? ' can read the study and what is ticked.' : ' can read the study only.');
             share = (study.shares || []).find(function (s) { return s.id === share.id; }) || share;
-            point(share);
             changed();
           })
           .catch(function (err) { save.disabled = false; status.textContent = err.message; });
@@ -362,7 +354,7 @@
       }));
       row.appendChild(button('Close', 'sn-btn', closeDialog));
       box.appendChild(row);
-      point = linkRow(box, share);
+      linkRow(box, share);
       changed();
     });
   }

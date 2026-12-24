@@ -18,8 +18,8 @@
       .replace(/"/g, '&quot;');
   }
 
-  // A link the server put on a message (Study Notes sharing), drawn under the
-  // bubble. Only the patterns lib/messages-store.js allows are drawn.
+  // The links the server put on a message (study sharing), drawn under the bubble
+  // in order. Only the patterns lib/messages-store.js allows are drawn.
   var LINK_PATTERNS = [
     /^\/study-notes\/shared\/[0-9a-f-]{36}(#item=[A-Za-z0-9_-]{1,80})?$/,
     /^\/study-notes\/shared\/[0-9a-f-]{36}\/study$/,
@@ -46,15 +46,18 @@
       }
       bubble.parentNode.insertBefore(box, bubble);
     }
-    var l = m.link;
-    if (l && typeof l.href === 'string' && typeof l.label === 'string' &&
-        LINK_PATTERNS.some(function (re) { return re.test(l.href); })) {
-      var a = document.createElement('a');
-      a.className = 'dm-msg-link dm-widget-msg-link';
-      a.href = l.href;
-      a.textContent = l.label;
-      bubble.parentNode.insertBefore(a, bubble.nextSibling);
-    }
+    var after = bubble;
+    [m.link, m.link2].forEach(function (l) {
+      if (l && typeof l.href === 'string' && typeof l.label === 'string' &&
+          LINK_PATTERNS.some(function (re) { return re.test(l.href); })) {
+        var a = document.createElement('a');
+        a.className = 'dm-msg-link dm-widget-msg-link';
+        a.href = l.href;
+        a.textContent = l.label;
+        after.parentNode.insertBefore(a, after.nextSibling);
+        after = a;
+      }
+    });
   }
 
   function escNl(str) {

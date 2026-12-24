@@ -49,13 +49,16 @@
       var card = el('div', 'shared-entry');
       card.appendChild(el('h3', 'shared-entry-title', s.topic));
       var when = fmtDate(s.sharedAt);
-      card.appendChild(el('p', 'shared-entry-meta', (s.studyOnly ? 'Study by ' : 'Study Notes by ') + s.ownerName + (when ? ' · shared ' + when : '')));
-      if (!s.studyOnly) card.appendChild(el('p', 'shared-entry-parts', (s.parts || []).map(function (k) { return PART_NAMES[k] || k; }).join(' · ')));
+      card.appendChild(el('p', 'shared-entry-meta', 'Shared by ' + s.ownerName + (when ? ' · shared ' + when : '')));
+      if (s.notesUrl) card.appendChild(el('p', 'shared-entry-parts', 'Also included: ' + (s.parts || []).map(function (k) { return PART_NAMES[k] || k; }).join(' · ')));
       var row = el('div', 'shared-entry-actions');
-      var open = el('a', 'sn-link', 'Open Study Notes');
-      open.href = s.url;
-      var study = el('a', 'sn-link', 'Read the study');
+      var study = el('a', 'btn-primary shared-entry-read', 'Read the study');
       study.href = s.studyUrl;
+      var notes = null;
+      if (s.notesUrl) {
+        notes = el('a', 'sn-link', 'Open Study Notes');
+        notes.href = s.notesUrl;
+      }
       var remove = el('button', 'sn-btn', 'Remove from my list');
       remove.type = 'button';
       remove.addEventListener('click', function () {
@@ -73,7 +76,7 @@
         if (typeof window.showConfirm === 'function') window.showConfirm(q, 'Remove', go);
         else if (window.confirm(q)) go();
       });
-      (s.studyOnly ? [study, remove] : [open, study, remove]).forEach(function (n) { row.appendChild(n); });
+      [study, notes, remove].forEach(function (n) { if (n) row.appendChild(n); });
       card.appendChild(row);
       list.appendChild(card);
     });

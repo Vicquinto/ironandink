@@ -7266,7 +7266,8 @@ body.tour-room::after { content: ''; display: block; height: 70vh; }
 }
 
 .dm-msg-link { display: inline-block; margin-top: 6px; color: var(--accent); font-size: 0.88rem; text-decoration: underline; text-underline-offset: 2px; }
-.dm-widget-msg-link { font-size: 0.82rem; margin-top: 4px; }
+.dm-widget-msg-link { display: block; width: fit-content; font-size: 0.82rem; margin-top: 4px; }
+.dm-widget-msg.mine .dm-widget-msg-link { margin-left: auto; }
 .dm-msg.mine .dm-msg-link, .dm-widget-msg.mine .dm-msg-link { align-self: flex-end; }
 
 .dm-msg.theirs .dm-bubble {
@@ -8584,6 +8585,9 @@ body.tour-room::after { content: ''; display: block; height: 70vh; }
 /* ─── SHARED STUDY NOTES (routes/study-shares.js, study-share.js,
    shared-with-me.js, shared-study.js) ───────────────────────────────────────── */
 .sn-byline { margin-top: 0.2em; font-style: italic; color: var(--warm-brown); }
+.sn-read-study, .shared-entry-read { padding: 9px 20px; font-size: 0.92rem; }
+.sn-read-study { margin-top: 10px; }
+@media print { .sn-read-study { display: none !important; } }
 .sn-banner { margin: 0 0 16px; padding: 10px 14px; background: rgba(160,132,92,0.1); border: 1px solid rgba(160,132,92,0.35); border-radius: 5px; color: var(--text); }
 .sn-shares { margin: -6px 0 16px; font-size: 0.92rem; color: var(--warm-brown); overflow-wrap: anywhere; }
 .sn-shares[hidden] { display: none; }
@@ -8643,7 +8647,7 @@ body.tour-room::after { content: ''; display: block; height: 70vh; }
 @media (max-width: 600px) { .shared-entry-actions a, .shared-entry-actions button { min-height: 44px; display: inline-flex; align-items: center; } }
 .lib-tab[hidden] { display: none; }
 .shared-study { max-width: 820px; }
-.shared-study .page-header .sn-link { display: inline-block; margin-top: 6px; }
+.shared-study-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 6px; }
 .sn-move-here { font-weight: normal; font-style: italic; color: var(--warm-brown); }
 .sn-part1 { font-size: 0.8em; font-style: italic; color: var(--warm-brown); margin-bottom: 0.4em; }
 .sn-point-note { margin-top: 0.6em; padding-top: 0.5em; border-top: 1px solid rgba(160,132,92,0.2); white-space: pre-line; }

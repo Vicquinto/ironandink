@@ -196,11 +196,11 @@ router.get('/help', requireAuth, (req, res) => {
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Sharing</span>
-            <span class="welcome-feature-desc">Open the study in your Library, or its Study Notes page, and choose <strong>Share with a member</strong>. Pick the member, and tick what they can read: Key points, Your saved points, Your notes on the study, and Full teaching. Full teaching is not ticked to begin with, because it includes your own questions and answers in the lesson. <strong>See what they&#39;ll see</strong> shows the page exactly as they will. When you share, they get a message from you in Messages with the link. <strong>Copy link</strong> gives you the link too.</span>
+            <span class="welcome-feature-desc">Open the study in your Library, or its Study Notes page, and choose <strong>Share with a member</strong>. Pick the member, and tick what they can read: Key points, Your saved points, Your notes on the study, and Full teaching. Full teaching is not ticked to begin with, because it includes your own questions and answers in the lesson. <strong>See what they&#39;ll see</strong> shows the page exactly as they will. When you share, they get a message from you in Messages with a link to read the study and, if you shared any Study Notes, a second link to open those. <strong>Copy link</strong> gives you the link to the study too.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">What they see</span>
-            <span class="welcome-feature-desc">Your notes as they are now, including anything you add later, under &#8220;Notes by&#8221; your name. They find them in their Library, under <strong>Shared with me</strong>. If a page was already open when you change something, they see the change when they open or reload it.</span>
+            <span class="welcome-feature-desc">The study, and with it the parts of your Study Notes you ticked, as they are now and including anything you add later. They find it in their Library, under <strong>Shared with me</strong>: <strong>Read the study</strong> opens the study, and <strong>Open Study Notes</strong> opens your notes. If a page was already open when you change something, they see the change when they open or reload it.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Changing or stopping</span>

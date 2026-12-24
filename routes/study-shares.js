@@ -44,13 +44,14 @@ function ownStudy(userId, studyId) {
   return s && s.userId === userId ? s : null;
 }
 
-// Whether the person shared with has anything of the owner's besides the study.
-// If the notes can't be read just now, what is ticked decides.
-function hasNotes(share, study) {
+// The parts the person shared with has besides the study: ticked, with something in
+// them. If the notes can't be read just now, what is ticked decides.
+function partsFor(share, study) {
   const parts = share.parts || {};
-  if (!PARTS.some(k => parts[k])) return false;
-  try { return notesPage.sharesNotes(notesPage.notesModel(share.ownerId, study.id, study), parts); }
-  catch { return true; }
+  const ticked = PARTS.filter(k => parts[k]);
+  if (!ticked.length) return ticked;
+  try { return notesPage.sharedParts(notesPage.notesModel(share.ownerId, study.id, study), parts); }
+  catch { return ticked; }
 }
 // The owner's shares of a study and what each part holds: { shares, counts }.
 // Throws if the shares can't be read; counts is null if only the notes can't be.
@@ -62,17 +63,19 @@ function ownerView(ownerId, studyId) {
   } catch { return { shares: list, counts: null }; }
 }
 
-// The Message a new share sends (fixed wording) and the link that goes under it.
+// The Message a new share sends (fixed wording) and the links that go under it: the
+// study first, then the Study Notes when any are shared.
 function shareMessage(topic, id, withNotes) {
   const name = '“' + String(topic || 'a study').trim() + '”';
+  const link = { href: studyUrl(id), label: 'Read the study' };
   return withNotes ? {
-    text: 'I’ve shared my Study Notes on ' + name + ' with you. You can read them here:\n' +
+    text: 'I’ve shared my study on ' + name + ' with you, along with my Study Notes on it. You can read them here:\n' +
       '(They’re read-only. I can stop sharing at any time.)',
-    link: { href: shareUrl(id), label: 'Open Study Notes' },
+    link, link2: { href: shareUrl(id), label: 'Open Study Notes' },
   } : {
     text: 'I’ve shared my study on ' + name + ' with you. You can read it here:\n' +
       '(It’s read-only. I can stop sharing at any time.)',
-    link: { href: studyUrl(id), label: 'Read the study' },
+    link,
   };
 }
 
@@ -126,16 +129,15 @@ router.get('/api/study-shares/with-me', requireAuth, (req, res) => {
     let got;
     try { got = shareForRecipient(s.id, userId); } catch { got = null; }
     if (!got) return;
-    const notes = hasNotes(got.share, got.study);
+    const parts = partsFor(got.share, got.study);
     out.push({
       id: s.id,
       topic: got.study.topic || 'Untitled study',
       ownerName: got.owner.fullName || 'A member',
       sharedAt: s.createdAt || null,
-      studyOnly: !notes,
-      parts: notes ? PARTS.filter(k => s.parts && s.parts[k]) : [],
-      url: notes ? shareUrl(s.id) : studyUrl(s.id),
+      parts,
       studyUrl: studyUrl(s.id),
+      notesUrl: parts.length ? shareUrl(s.id) : null,
     });
   });
   out.sort((a, b) => (Date.parse(b.sharedAt) || 0) - (Date.parse(a.sharedAt) || 0));
@@ -233,8 +235,8 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
   let messageSent = null;
   if (r.created) {
     try {
-      const m = shareMessage(study.topic, r.id, hasNotes({ ownerId, parts }, study));
-      await messages.sendAs(req.app, { from: ownerId, to: recipient.id, text: m.text, link: m.link });
+      const m = shareMessage(study.topic, r.id, partsFor({ ownerId, parts }, study).length > 0);
+      await messages.sendAs(req.app, Object.assign({ from: ownerId, to: recipient.id }, m));
       messageSent = true;
     } catch (err) {
       console.error('[study-shares] share message:', err.message);
@@ -243,7 +245,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
   }
   let list;
   try { list = ownerView(ownerId, studyId).shares; } catch { list = null; }
-  res.json({ success: true, created: r.created, messageSent, share: list ? list.find(s => s.id === r.id) : { id: r.id, url: shareUrl(r.id) }, shares: list });
+  res.json({ success: true, created: r.created, messageSent, share: list ? list.find(s => s.id === r.id) : { id: r.id, url: studyUrl(r.id) }, shares: list });
 });
 
 // ─── PUT /api/study-shares/:studyId/:shareId ──────────────────────────────────
@@ -322,6 +324,7 @@ router.get('/study-notes/:studyId/preview', requireAuth, (req, res) => {
   notesPage.renderNotesPage(req, res, {
     boot,
     sub: 'Notes by ' + ownerName,
+    readHref: boot.openHref,
     banner: 'Preview: this is what the member you share with will see. Nothing on this page can be changed.',
     tools: `<a class="sn-link" href="/study-notes/${escapeHtml(encodeURIComponent(study.id))}">Back to your Study Notes</a>`,
   });
@@ -516,7 +519,7 @@ router.get('/study-notes/shared/:shareId', requireAuth, (req, res) => {
   notesPage.renderNotesPage(req, res, {
     boot,
     sub: 'Notes by ' + ownerName,
-    tools: `<a class="sn-link" href="${escapeHtml(base)}/study">Open the study</a>`,
+    readHref: boot.openHref,
   });
 });
 
@@ -540,7 +543,7 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
   if (!got) return;
   const { share, study, owner } = got;
   const base  = shareUrl(share.id);
-  const notes = hasNotes(share, study);
+  const notes = partsFor(share, study).length > 0;
   res.send(renderLayout({
     req, activeSection: 'library', title: study.topic || 'Study',
     content: `
@@ -552,7 +555,10 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
         <span class="guide-reading-level-slot shared-study-reading-level" id="sharedStudyReadingLevel"></span>
         <span class="guide-length-slot shared-study-length" id="sharedStudyLength"></span>
         <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')}${notes ? ' with their Study Notes' : ''}. Read only.</p>
-        ${notes ? `<a class="sn-link" href="${escapeHtml(base)}">Back to the Study Notes</a>` : '<a class="sn-link" href="/library">Back to Library</a>'}
+        <div class="shared-study-links">
+          ${notes ? `<a class="sn-link" href="${escapeHtml(base)}">Open Study Notes</a>` : ''}
+          <a class="sn-link" href="/library">Back to Library</a>
+        </div>
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,
