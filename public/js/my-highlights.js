@@ -26,9 +26,12 @@
   var NO_NOTES = 'Your notes are not available right now.';
   var MARK_NAMES = { yellow: 'Yellow highlight', green: 'Green highlight', blue: 'Blue highlight',
                      pink: 'Pink highlight', orange: 'Orange highlight', bold: 'Bold', underline: 'Underline' };
-  var NOTE_KINDS = { define: 'Define', explore: 'Explore', verse: 'Verse' };
+  // Notes saved from the highlight panel's tools, by note.source. Ask saves as 'explore'.
+  var SAVED_KINDS = { explore: 'Saved answer', define: 'Definition', verse: 'Verse' };
 
-  var open = null;   // what is attached now: { host, body, id, notes, list, status, box }
+  // What is attached now: { host, body, id, notes, opened, list, status, box }. opened:
+  // the saved answers open now, by note id; forgotten when the study is opened again.
+  var open = null;
 
   function el(tag, className, text) {
     var e = document.createElement(tag);
@@ -231,17 +234,50 @@
     return r;
   }
 
-  function drawNote(note, withQuote) {
-    var box = el('div', 'mh-note');
-    var kind = NOTE_KINDS[note.source];
-    box.appendChild(el('p', 'mh-note-label', 'Your note' + (withQuote ? '' : ' ' + note.marker) + (kind ? ' (' + kind + ')' : '')));
-    if (withQuote) box.appendChild(el('p', 'mh-note-quote', '“' + String(note.quote).trim() + '”'));
+  // What a note holds: its question, if it has one, and its text.
+  function noteBody(box, note) {
     if (note.question) box.appendChild(el('p', 'mh-note-question', 'Asked: ' + note.question));
     var content = el('div', 'mh-note-text');
     if (!note.content) content.appendChild(el('em', '', 'No note text yet.'));
     else if (global.IronInkSanitize) content.innerHTML = global.IronInkSanitize.markdown(note.content);
     else content.textContent = note.content;
     box.appendChild(content);
+  }
+
+  // A note the member typed is shown in full. One saved from a tool of the highlight
+  // panel is one line that opens in place. note.source, set when it was saved, says
+  // which: 'personal' and 'free' are typed. (A saved answer edited later in the
+  // Notepad is one text; whose words are whose can't be told, so it stays a line.)
+  function drawNote(me, note, lost) {
+    var box = el('div', 'mh-note');
+    var kind = SAVED_KINDS[note.source];
+    if (!kind) box.appendChild(el('p', 'mh-note-label', 'Your note ' + note.marker));
+    if (lost) box.appendChild(el('p', 'mh-note-quote', '“' + String(note.quote).trim() + '”'));
+    if (!kind) { noteBody(box, note); return box; }
+
+    box.className += ' mh-note--saved';
+    var line = el('button', 'mh-saved');
+    line.type = 'button';
+    line.setAttribute('data-note-id', note.id);
+    var chevron = el('span', 'mh-chevron', '\u25B8');
+    chevron.setAttribute('aria-hidden', 'true');
+    line.appendChild(chevron);
+    line.appendChild(el('span', 'mh-saved-num', String(note.marker)));
+    // Cut short, when it is, by the stylesheet only: a screen reader has all of it.
+    var about = String(note.source === 'explore' && note.question || note.quote).replace(/\s+/g, ' ').trim();
+    line.appendChild(el('span', 'mh-saved-text', kind + ': ' + about));
+    var body = el('div', 'mh-saved-body');
+    body.id = 'mhSaved-' + note.id;
+    line.setAttribute('aria-controls', body.id);
+    noteBody(body, note);
+    function show() {
+      body.hidden = !me.opened[note.id];
+      line.setAttribute('aria-expanded', body.hidden ? 'false' : 'true');
+    }
+    line.addEventListener('click', function () { me.opened[note.id] = !me.opened[note.id]; show(); });
+    show();
+    box.appendChild(line);
+    box.appendChild(body);
     return box;
   }
 
@@ -253,9 +289,10 @@
     item.lines.forEach(function (l) { go.appendChild(drawLine(l)); });
     references(item).forEach(function (ref) { go.appendChild(el('span', 'mh-ref', ref)); });
     li.appendChild(go);
-    item.notes.forEach(function (n) { li.appendChild(drawNote(n)); });
+    item.notes.forEach(function (n) { li.appendChild(drawNote(me, n)); });
     li.addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('a')) return;
+      // A saved answer is opened, closed and read in place.
+      if (e.target.closest && e.target.closest('a, .mh-note--saved')) return;
       var sel = global.getSelection && global.getSelection();
       if (sel && !sel.isCollapsed && li.contains(sel.anchorNode)) return;   // choosing words, not clicking
       goTo(me, item);
@@ -266,6 +303,8 @@
   function build(me) {
     if (me !== open || me.box.hidden) return;
     var marks = global.IronInkStudyMarks && global.IronInkStudyMarks.available(me.body, me.id);
+    // Drawing the list again must not lose a keyboard reader's place on a saved answer.
+    var at = me.list.contains(document.activeElement) && document.activeElement.getAttribute('data-note-id');
     me.list.textContent = '';
     if (marks === null || me.notes === undefined) { me.status.textContent = LOADING; return; }
     var got = gather(me), ul = null, last = null;
@@ -284,7 +323,7 @@
       ul = el('ul', 'mh-items');
       got.lost.forEach(function (x) {
         var li = el('li', 'mh-item mh-item--lost');
-        if (x.note) li.appendChild(drawNote(x.note, true));
+        if (x.note) li.appendChild(drawNote(me, x.note, true));
         else li.appendChild(el('p', 'mh-lost', (MARK_NAMES[x.mark.type] || 'Mark') + ' (its words were not saved with it)'));
         ul.appendChild(li);
       });
@@ -292,6 +331,11 @@
     }
     me.status.textContent = [marks ? '' : NO_MARKS, me.notes ? '' : NO_NOTES].filter(Boolean).join(' ') ||
       (got.items.length || got.lost.length ? '' : EMPTY);
+    if (at) Array.prototype.some.call(me.list.querySelectorAll('.mh-saved'), function (b) {
+      if (b.getAttribute('data-note-id') !== at) return false;
+      b.focus({ preventScroll: true });
+      return true;
+    });
   }
 
   // ── Going to the place ───────────────────────────────────────────────────
@@ -352,7 +396,7 @@
     panel.appendChild(box);
     host.appendChild(panel);
 
-    var me = open = { host: host, body: body, id: studyId, notes: undefined, box: box, status: status, list: list };
+    var me = open = { host: host, body: body, id: studyId, notes: undefined, opened: {}, box: box, status: status, list: list };
     toggle.addEventListener('click', function () {
       box.hidden = !box.hidden;
       toggle.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');

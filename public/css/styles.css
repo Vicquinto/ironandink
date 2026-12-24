@@ -10846,13 +10846,39 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
 .mh-note-text > :first-child { margin-top: 0; }
 .mh-note-text > :last-child { margin-bottom: 0; }
 .mh-lost { margin: 0; color: var(--warm-brown); }
-.mh-toggle:focus-visible, .mh-passage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* An answer saved from the highlight panel: one line until it is opened. */
+.mh-note--saved { padding: 0 12px; cursor: auto; }
+.mh-note--saved .mh-note-quote { padding-top: 8px; }
+.mh-saved {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 6px 0;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mh-saved:hover .mh-saved-text { text-decoration: underline; }
+.mh-saved-num { font-size: 0.82rem; font-weight: 700; }
+.mh-saved-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-saved[aria-expanded="true"] .mh-chevron { transform: rotate(90deg); }
+.mh-saved[aria-expanded="true"] .mh-saved-text { white-space: normal; }
+.mh-saved-body { padding: 2px 0 8px; }
+.mh-saved-body[hidden] { display: none; }
+.mh-toggle:focus-visible, .mh-passage:focus-visible, .mh-saved:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The place in the study an item leads to, for a moment. */
 .mh-here { outline: none; animation: mhHere 2.4s ease; }
 @keyframes mhHere { 0%, 60% { box-shadow: 0 0 0 6px rgba(179,140,51,0.35); } 100% { box-shadow: 0 0 0 6px rgba(179,140,51,0); } }
 @media (max-width: 600px) {
   .mh-box { padding: 12px 14px; }
-  .mh-toggle, .mh-passage { min-height: 44px; }
+  .mh-toggle, .mh-passage, .mh-saved { min-height: 44px; }
+  .mh-saved { padding: 10px 0; }
+  .mh-saved-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .mh-saved[aria-expanded="true"] .mh-saved-text { display: block; }
   .mh-note { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mh-chevron { transition: none; } .mh-here { animation-timing-function: step-end; } }
