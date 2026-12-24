@@ -9,6 +9,7 @@ const {
   AREAS, BOOKS, OT_COUNT, getMap, groupStudies, displayPassage, pickRevisit, dismissRevisit,
   isCompleted, lastTouched,
 } = require('../lib/study-map');
+const { findExisting } = require('../lib/study-match');
 
 // ─── Study Map ────────────────────────────────────────────────────────────────
 // A private look-back of the member's own study history: by area of theology,
@@ -337,17 +338,37 @@ router.get('/study-map', requireAuth, (req, res) => {
   }));
 });
 
-// ─── GET /api/study-map/index ─────────────────────────────────────────────────
-// The member's own studies in brief, for the Study page's "you've studied this"
-// notice (public/js/study.js). Titles and subjects only — no study text.
-router.get('/api/study-map/index', requireAuth, (req, res) => {
-  const studies = memberEntries(req.session.userId).map(e => ({
-    id:      e.id,
-    topic:   e.topic,
-    subject: e.map.subject,
-    savedAt: e.savedAt,
+// ─── Does the member already have a study on this? ────────────────────────────
+// For the Study page's notice (public/js/study.js). Both answer from the saved
+// studies as they are at this moment, the member's own only, archived and kept in
+// Start here included. No study text is sent and no AI is called. A file that
+// can't be read is an error, never "no such study".
+function savedStudies() {
+  const list = JSON.parse(fs.readFileSync(STUDIES_PATH, 'utf8').replace(/^\uFEFF/, ''));
+  if (!Array.isArray(list)) throw new Error('studies.json is not a list');
+  return list;
+}
+function answerFromStudies(res, answer) {
+  res.set('Cache-Control', 'no-store');
+  try { res.json({ success: true, ...answer(fs.existsSync(STUDIES_PATH) ? savedStudies() : []) }); }
+  catch (err) {
+    console.error('[study-map] existing study check:', err.message);
+    res.status(500).json({ success: false, error: 'Could not check your studies.' });
+  }
+}
+
+// POST { topic } → { match: null | { id, topic, type, savedAt, archived } }. A POST
+// so that what the member is typing never lands in an address or a log.
+router.post('/api/study-map/existing', requireAuth, (req, res) => {
+  const topic = req.body && typeof req.body.topic === 'string' ? req.body.topic.slice(0, 500) : '';
+  answerFromStudies(res, studies => ({ match: findExisting(studies, req.session.userId, topic) }));
+});
+
+// → { exists } for one study id: still there, and the member's own.
+router.get('/api/study-map/existing/:id', requireAuth, (req, res) => {
+  answerFromStudies(res, studies => ({
+    exists: studies.some(s => s && s.id === req.params.id && s.userId === req.session.userId),
   }));
-  res.json({ success: true, studies });
 });
 
 // ─── POST /api/study-map/revisit/dismiss ──────────────────────────────────────

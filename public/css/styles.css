@@ -9363,13 +9363,16 @@ a.sm-book-tile.is-studied:hover { background: rgba(92,26,40,0.16); }
 }
 .sm-snap-area.is-covered a { color: var(--accent); text-decoration: none; }
 
-/* Study page: "you've studied this before" — a gentle notice, never a block */
+/* Study page: "You already have a ... study" (study.js). The lines under it are
+   pulled up into the topic row's margin, so that pull is undone while it shows. */
+.study-dup-notice:not([hidden]) + .study-type-hint,
+.study-dup-notice:not([hidden]) + .study-type-hint[hidden] + .study-levels-line { margin-top: 0; }
 .study-dup-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin: -6px 0 16px;
+  margin: -6px 0 20px;
   padding: 10px 14px;
   border: 1px solid rgba(179,140,51,0.45);
   background: rgba(179,140,51,0.08);
@@ -9389,6 +9392,7 @@ a.sm-book-tile.is-studied:hover { background: rgba(92,26,40,0.16); }
   cursor: pointer;
   text-decoration: none;
 }
+.study-dup-btn:disabled { opacity: 0.5; cursor: default; }
 .study-dup-btn:hover { color: var(--accent); border-color: var(--accent); }
 
 @media (max-width: 760px) {

@@ -251,65 +251,41 @@
       clearPendingLineage(); // picking a curated topic is a fresh, non-branch intent
       topicInput.value = btn.dataset.topic;
       markGenerateReady();
+      checkExisting();
       generateBtn.focus();
     });
   });
 
-  // ── "You've studied this before" heads-up (Study Map) ─────────────────────
-  // When the topic closely matches one of the member's saved studies, a gentle
-  // notice offers "Open it" or "Create new anyway". It never blocks: it shows as
-  // the member types, and Generate goes ahead once the notice has been seen for
-  // that topic. A topic filled in some other way (curated list, planner) shows
-  // the notice on the first Generate instead — one more click goes ahead.
-  // Matching is local, against the member's own titles and Study Map subjects
-  // (GET /api/study-map/index); if that can't load, there is simply no notice.
-  var dupIndex = [];
-  var dupSeenFor = null;   // normalized topic the notice was last shown for
-  var dupDismissedFor = null;
-  fetch('/api/study-map/index')
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (data) { if (data && data.success && Array.isArray(data.studies)) dupIndex = data.studies; })
-    .catch(function () {});
+  // ── "You already have a study on this" notice ─────────────────────────────
+  // The server looks in the member's saved studies as they are now (POST
+  // /api/study-map/existing), so a deleted study never shows. The notice appears
+  // when a topic is typed or filled in. Generate Study is the only way to create:
+  // pressed before the notice was shown for a topic, it asks first and, on a match,
+  // shows the notice instead; the next press generates. Each topic is asked about
+  // once. If the check fails or is slow, Generate simply goes ahead.
+  var EXIST_WAIT_MS = 4000;
+  var existShownFor = Object.create(null);   // topics the notice has been shown for
+  var existNotice   = null;                  // { key, id } while the notice is up
+  var existSeq      = 0;                     // the latest check; older answers are dropped
+  var existHolding  = null;                  // the topic a pressed Generate is waiting on
+  var existTimer    = null;
 
-  var DUP_STOP = ['the', 'a', 'an', 'of', 'and', 'in', 'on', 'to', 'for', 'with', 'from', 'by', 'its', 'his', 'their',
-    'our', 'my', 'study', 'studies', 'doctrine', 'biblical', 'reformed', 'what', 'is', 'are', 'does', 'do', 'how', 'why',
-    'about', 'vs', 'versus', 'bible', 'teach', 'teaches', 'say', 'says', 'understanding', 'introduction', 'overview'];
-  function dupNorm(s) {
-    return String(s || '').toLowerCase()
-      .replace(/\([^)]*\)/g, ' ')
-      .replace(/['’]s\b/g, 's')
-      .replace(/[^a-z0-9 ]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-  function dupTokens(s) {
-    var seen = {};
-    return dupNorm(s).split(' ').filter(function (t) { return t && DUP_STOP.indexOf(t) === -1; })
-      .map(function (t) { return (t.length > 4 && /s$/.test(t) && !/ss$/.test(t)) ? t.slice(0, -1) : t; })
-      .filter(function (t) { if (seen[t]) return false; seen[t] = true; return true; });
-  }
-  // Token overlap; a short topic wholly inside a longer one (two words or more,
-  // e.g. "Romans 8" and "Romans 8 and assurance") also counts as close.
-  function dupScore(a, b) {
-    if (!a.length || !b.length) return 0;
-    var inter = a.filter(function (t) { return b.indexOf(t) !== -1; }).length;
-    var score = inter / (a.length + b.length - inter);
-    var shorter = Math.min(a.length, b.length);
-    if (shorter >= 2 && inter === shorter) score = Math.max(score, 0.75);
-    return score;
-  }
-  function findDuplicate(topic) {
-    var t = dupTokens(topic);
-    if (!t.length) return null;
-    var best = null, bestScore = 0;
-    dupIndex.forEach(function (s) {
-      var sc = Math.max(dupScore(t, dupTokens(s.topic)), dupScore(t, dupTokens(s.subject)));
-      if (sc > bestScore) { best = s; bestScore = sc; }   // index is newest first: ties keep the newest
-    });
-    return bestScore >= 0.6 ? best : null;
+  function topicKey(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+
+  // Resolves with the server's answer, or null if the check failed or took too long.
+  function askServer(url, body) {
+    var opts = body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : { cache: 'no-store' };
+    var ask = fetch(url, opts)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { return d && d.success ? d : null; })
+      .catch(function () { return null; });
+    var late = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, EXIST_WAIT_MS); });
+    return Promise.race([ask, late]);
   }
 
-  function dupNoticeEl() {
+  function existBox() {
     var el = document.getElementById('studyDupNotice');
     if (el) return el;
     el = document.createElement('div');
@@ -319,95 +295,119 @@
     el.hidden = true;
     var bar = document.querySelector('.study-search-bar');
     if (bar && bar.parentNode) bar.parentNode.insertBefore(el, bar.nextSibling);
-    else if (topicInput && topicInput.parentNode) topicInput.parentNode.appendChild(el);
     return el;
   }
-  function hideDupNotice() {
+  function hideExisting() {
     var el = document.getElementById('studyDupNotice');
-    if (el) el.hidden = true;
-    dupSeenFor = null;
+    if (el) { el.hidden = true; el.textContent = ''; }
+    existNotice = null;
   }
   // Built with DOM nodes and textContent only — the title is the member's own text.
-  function showDupNotice(topic, match) {
-    var el = dupNoticeEl();
+  function showExisting(key, match) {
+    existShownFor[key] = true;
+    if (existNotice && existNotice.key === key && existNotice.id === match.id) return;
+    var el = existBox();
     el.textContent = '';
     var msg = document.createElement('span');
     msg.className = 'study-dup-text';
-    msg.appendChild(document.createTextNode('You studied '));
+    msg.appendChild(document.createTextNode('You already have ' + (match.type || 'a') + ' study on '));
     var strong = document.createElement('strong');
     strong.textContent = match.topic;
     msg.appendChild(strong);
     var when = match.savedAt ? new Date(match.savedAt) : null;
     msg.appendChild(document.createTextNode(
-      (when && !isNaN(when) ? ' in ' + when.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : ' before') +
-      '. Open it to revisit, or create a new study.'));
-    var open = document.createElement('a');
+      (when && !isNaN(when) ? ' from ' + when.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '') +
+      '. Open it, or press Generate Study to make a new one.' + (match.archived ? ' It is in your archive.' : '')));
+    var open = document.createElement('button');
+    open.type = 'button';
     open.className = 'study-dup-btn';
-    open.href = '/library?open=' + encodeURIComponent(match.id);
     open.textContent = 'Open it';
-    var anyway = document.createElement('button');
-    anyway.type = 'button';
-    anyway.className = 'study-dup-btn';
-    anyway.textContent = 'Create new anyway';
-    anyway.addEventListener('click', function () {
-      dupDismissedFor = dupNorm(topic);
-      hideDupNotice();
-      var current = topicInput.value.trim();
-      if (current) generateGuide(current);
-    });
+    open.addEventListener('click', function () { openExisting(match.id, open); });
     el.appendChild(msg);
     el.appendChild(open);
-    el.appendChild(anyway);
     el.hidden = false;
-    dupSeenFor = dupNorm(topic);
+    existNotice = { key: key, id: match.id };
   }
 
-  // As the member types: show or clear the notice (never stops anything).
-  var dupTimer = null;
-  function checkDupWhileTyping() {
-    clearTimeout(dupTimer);
-    dupTimer = setTimeout(function () {
-      var topic = topicInput.value.trim();
-      var key = dupNorm(topic);
-      if (!topic || key === dupDismissedFor) { hideDupNotice(); return; }
-      var match = findDuplicate(topic);
-      if (match) showDupNotice(topic, match); else hideDupNotice();
-    }, 500);
+  // Still there: open it. Gone: say so in place of the notice, until the topic
+  // changes. If that can't be checked, the Library opens and says what it finds.
+  function openExisting(id, btn) {
+    var key = existNotice ? existNotice.key : '';
+    existSeq++;   // a check still on its way must not clear what this shows
+    btn.disabled = true;
+    askServer('/api/study-map/existing/' + encodeURIComponent(id)).then(function (d) {
+      btn.disabled = false;
+      if (d && d.exists === false) {
+        if (studyInProgress || topicKey(topicInput.value) !== key) return;   // the member has moved on
+        hideExisting();
+        var box = existBox();
+        box.textContent = 'That study is no longer in your Library.';
+        box.hidden = false;
+        return;
+      }
+      window.location.href = '/library?open=' + encodeURIComponent(id);
+    });
   }
 
-  // At Generate: true when the notice was just shown and generation should wait
-  // for the member's choice. Seen already for this topic → go ahead.
-  function holdForDuplicate(topic) {
-    var key = dupNorm(topic);
-    if (key === dupDismissedFor || key === dupSeenFor) { hideDupNotice(); return false; }
-    var match = findDuplicate(topic);
-    if (!match) { hideDupNotice(); return false; }
-    showDupNotice(topic, match);
-    return true;
+  // Show, update or clear the notice for the topic now in the box. Never stops anything.
+  function checkExisting() {
+    clearTimeout(existTimer);
+    var topic = topicInput.value.trim(), key = topicKey(topic);
+    if (!existNotice || existNotice.key !== key) hideExisting();
+    if (key.length < 2 || studyInProgress || existHolding === key) return;
+    existHolding = null;   // a press waiting on some other topic is off
+    var seq = ++existSeq;
+    askServer('/api/study-map/existing', { topic: topic }).then(function (d) {
+      if (!d || seq !== existSeq || studyInProgress || topicKey(topicInput.value) !== key) return;
+      if (d.match) showExisting(key, d.match); else hideExisting();
+    });
+  }
+  function checkExistingSoon() {
+    if (!existNotice || existNotice.key !== topicKey(topicInput.value)) hideExisting();
+    existSeq++;
+    existHolding = null;   // the topic changed after Generate was pressed: that press is off
+    clearTimeout(existTimer);
+    existTimer = setTimeout(checkExisting, 500);
+  }
+  // Coming back to this page: a notice still up is checked again.
+  function recheckExisting() { if (existNotice && !document.hidden) checkExisting(); }
+  document.addEventListener('visibilitychange', recheckExisting);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) recheckExisting(); });
+
+  // Generate Study, or Enter in the topic box.
+  function pressGenerate() {
+    if (studyInProgress) return;
+    var topic = topicInput.value.trim(), key = topicKey(topic);
+    if (!topic) { topicInput.focus(); return; }
+    clearGenerateReady(); // generation started — drop the "loaded" cue
+    if (existShownFor[key]) { generateGuide(topic); return; }
+    if (existHolding === key) return;   // this press is already being checked
+    clearTimeout(existTimer);
+    existHolding = key;
+    var seq = ++existSeq;
+    askServer('/api/study-map/existing', { topic: topic }).then(function (d) {
+      if (seq !== existSeq) return;
+      existHolding = null;
+      if (topicKey(topicInput.value) !== key) return;
+      if (d && d.match) showExisting(key, d.match);
+      else generateGuide(topic);
+    });
   }
 
   // ── Generate button ────────────────────────────────────────────────────────
-  generateBtn.addEventListener('click', function () {
-    if (studyInProgress) return;
-    var topic = topicInput.value.trim();
-    if (!topic) { topicInput.focus(); return; }
-    clearGenerateReady(); // generation started — drop the "loaded" cue
-    if (holdForDuplicate(topic)) return;
-    generateGuide(topic);
-  });
+  generateBtn.addEventListener('click', pressGenerate);
 
   topicInput.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
       if (studyInProgress) { e.preventDefault(); return; }
-      var topic = topicInput.value.trim();
-      if (topic && !holdForDuplicate(topic)) generateGuide(topic);
+      if (topicInput.value.trim()) pressGenerate();
     }
   });
 
   // Once the user starts typing their own topic, the "loaded a curated topic" cue
   // no longer applies — drop it.
   topicInput.addEventListener('input', clearGenerateReady);
-  topicInput.addEventListener('input', checkDupWhileTyping);
+  topicInput.addEventListener('input', checkExistingSoon);
 
   // ── Further Studies → clickable branch suggestions ───────────────────────────
   // The anchor-matching / button-building core now lives in the shared module
@@ -704,8 +704,11 @@
       topicInput.value = plan.subject;
       syncSuggestEnabled();
       markGenerateReady();
+      checkExisting();
       return true;
     },
+    // A topic put in the box some other way (Appointed Study).
+    topicFilled: checkExisting,
   };
 
   // Queue an in-place branch generate against a known parent id. Sets the pending
@@ -723,7 +726,7 @@
 
     // Programmatic .value set does NOT fire 'input', so it won't self-abandon the
     // lineage we just queued.
-    if (topicInput) topicInput.value = topic;
+    if (topicInput) { topicInput.value = topic; checkExisting(); }
 
     // Default the type to Pathway but keep it fully user-changeable; reflect the
     // default in the picker UI. The user's picker choice at Generate wins.
@@ -871,7 +874,8 @@
   async function generateGuide(topic) {
     if (studyInProgress) return; // a study is already being written
     clearGenerateReady(); // generation started — drop any "loaded" cue (covers Enter / branch paths)
-    hideDupNotice();      // and any "you've studied this" notice
+    clearTimeout(existTimer); existSeq++; existHolding = null;   // no check outlives this
+    hideExisting();       // and any "you already have a study" notice
     studyGenerated = false;
     savedStudyId   = null;
     // Reset the save button in case a prior draft left it in the "saved" state.
@@ -1009,6 +1013,9 @@
     }
   }
 
+  // A topic the page opened with (?studyNext=, a branch, or back from Settings).
+  if (topicInput && topicInput.value.trim()) checkExisting();
+
   // ── UI state management ────────────────────────────────────────────────────
   function showState(state) {
     studyLoading.style.display = 'none';
@@ -1036,6 +1043,7 @@
     currentGuide = null;
     savedStudyId = null;
     topicInput.value = '';
+    checkExisting();       // clears a notice left for the old topic
     clearPendingLineage(); // drop any queued branch when the study is dismissed
     // Unbind the notepad so it doesn't linger on a dismissed draft.
     window.__notepadStudy = null;
@@ -1092,6 +1100,7 @@
         studyGenerated = false;
         currentGuide = null;
         topicInput.value = '';
+        checkExisting();   // clears a notice left for the old topic
         showState('browser');
         showToast(data.kept ? 'Saved. This study is kept in Admin > Start here.'
           : body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.');

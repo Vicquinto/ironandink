@@ -38,6 +38,7 @@
       loadStudyBookmarks();
       loadTeacherProgress();
       loadStudyNotes();
+      return true;
     } catch (err) {
       document.getElementById('studyCardsGrid').innerHTML =
         '<p class="library-empty">Failed to load studies. Please refresh.</p>';
@@ -3923,11 +3924,12 @@
       });
   }
 
-  // /library?open=<id> — a link from the Study Map (or its Dashboard snapshot)
-  // opens that study straight away. Only the member's own studies are in
-  // allStudies, so any other id falls to the not-available toast. The parameter
+  // /library?open=<id> (a link from the Study Map, its Dashboard snapshot or the
+  // Study page's notice) opens that study straight away. Only the member's
+  // own studies are in allStudies; for any other id, such as one deleted since the
+  // page with the link was opened, a message stays up until it is read. The parameter
   // is dropped from the address so Back to Library doesn't reopen it on refresh.
-  function openFromAddress() {
+  function openFromAddress(loaded) {
     if (!document.getElementById('studyCardsGrid')) return;
     var openId = '';
     try { openId = new URLSearchParams(window.location.search).get('open') || ''; } catch (e) {}
@@ -3937,7 +3939,9 @@
       u.searchParams.delete('open');
       window.history.replaceState(null, '', u.pathname + u.search + u.hash);
     } catch (e) {}
-    openStudyById(openId);
+    if (!loaded) return;   // the page already says the studies could not be loaded
+    if (allStudies.some(function (s) { return s.id === openId; })) openStudyById(openId);
+    else showAlert('That study is no longer in your Library.');
   }
 
   loadStudies().then(openFromAddress);
