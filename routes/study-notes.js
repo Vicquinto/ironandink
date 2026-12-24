@@ -47,12 +47,12 @@ function lessonsFor(userId, studyId) {
   return out;
 }
 
-function messagePage(req, res, status, text) {
+function messagePage(req, res, status, text, title = 'Study Notes') {
   res.status(status).send(renderLayout({
-    req, activeSection: 'library', title: 'Study Notes',
+    req, activeSection: 'library', title,
     content: `
       <div class="page-header">
-        <h2 class="page-title">Study Notes</h2>
+        <h2 class="page-title">${escapeHtml(title)}</h2>
         <p class="page-subtitle">${escapeHtml(text)}</p>
       </div>
       <a class="btn-warm" href="/library">Back to Library</a>`,
@@ -186,6 +186,24 @@ function bootPoints(points, lessons, withShow) {
   }));
 }
 
+// Whether a share with these parts shows anything besides the study itself: a
+// ticked part with something in it (what sharedBoot below would put on the page).
+function sharesNotes(model, parts) {
+  return !!((parts.notes && model.notes.length) ||
+    (parts.points && model.points.length) ||
+    (parts.recaps && model.sections.some(s => s.recap)) ||
+    (parts.teaching && (model.earlier.length || model.sections.some(s => s.teaching))));
+}
+// The owner's list of shares (lib/study-shares.js ownerShares), each with
+// studyOnly and, for those, the link that opens the study itself.
+function describeShares(list, model) {
+  return list.map(s => sharesNotes(model, s.parts) ? s : Object.assign({}, s, { studyOnly: true, url: studyShares.studyUrl(s.id) }));
+}
+// What each part holds now, for the share window.
+function shareCounts(model) {
+  return { recaps: model.recaps.length, points: model.points.length, notes: model.notes.length, teaching: model.lessons.some(l => l.messages.length) };
+}
+
 // What a share (or the owner's preview of one) shows: the ticked parts only.
 // Nothing that is not ticked is put in the page at all.
 //   parts: { recaps, points, notes, teaching }
@@ -292,11 +310,11 @@ router.get('/study-notes/:studyId', requireAuth, (req, res) => {
   const openHref = isOwner ? '/library?open=' + encodeURIComponent(studyId) : '/community?study=' + encodeURIComponent(studyId);
   const hasCurrent = lessons.some(l => l.current);
 
-  // Sharing: only Study Notes on the member's own study (routes/study-shares.js).
+  // Sharing: only the member's own study (routes/study-shares.js).
   // shares: null when the shares store can't be read.
   let shares = [];
   if (isOwner) {
-    try { shares = studyShares.ownerShares(userId, studyId); }
+    try { shares = describeShares(studyShares.ownerShares(userId, studyId), model); }
     catch { shares = null; }
   }
 
@@ -314,13 +332,12 @@ router.get('/study-notes/:studyId', requireAuth, (req, res) => {
     studyNasb:  !!study && /NASB/.test(String(study.content || '')),
     canDelete:  points.length > 0 || recaps.length > 0 || lessons.some(l => !l.current),
     canShare:   isOwner,
-    // "Discuss this": only while the study is shared with someone active, and
+    // "Discuss this": only while Study Notes are shared with someone active, and
     // only on the parts shared with at least one of them.
-    canDiscuss: isOwner && Array.isArray(shares) && shares.some(s => s.active),
+    canDiscuss: isOwner && Array.isArray(shares) && shares.some(s => s.active && Object.values(s.parts).some(Boolean)),
     discussParts: isOwner && Array.isArray(shares) ? discussParts(shares) : null,
     shares,
-    // What each part holds now, for the share dialog.
-    shareCounts: { recaps: recaps.length, points: points.length, notes: notes.length, teaching: lessons.some(l => l.messages.length) },
+    shareCounts: shareCounts(model),
   };
 
   const tools =
@@ -329,7 +346,7 @@ router.get('/study-notes/:studyId', requireAuth, (req, res) => {
     (isOwner ? '<button type="button" class="sn-btn" id="snShareBtn">Share with a member</button>' : '');
   renderNotesPage(req, res, {
     boot, tools, unavailable: !study,
-    scripts: isOwner ? '\n<script src="/js/study-share.js?v=2"></script>' : '',
+    scripts: isOwner ? '\n<script src="/js/study-share.js?v=3"></script>' : '',
   });
 });
 
@@ -559,4 +576,4 @@ router.post('/api/study-notes/:studyId/recaps', requireAuth, gate, aiLimiter, as
 
 module.exports = router;
 // For routes/study-shares.js: the same page and the same reads, for a share.
-Object.assign(module.exports, { lessonsFor, sendTeaching, notesModel, sharedBoot, renderNotesPage, messagePage });
+Object.assign(module.exports, { lessonsFor, sendTeaching, notesModel, sharedBoot, sharesNotes, describeShares, shareCounts, renderNotesPage, messagePage });

@@ -7,11 +7,12 @@ const teacher = require('./teacher');
 const notesPage = require('./study-notes');
 const shares = require('../lib/study-shares');
 const messages = require('./messages');
-const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, shareUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
+const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, shareUrl, studyUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
 
-// ─── Study Notes shared with a member ─────────────────────────────────────────
-// Owner: share their Study Notes for one of THEIR OWN studies with another member,
-// choose what is shared, change it, stop sharing (lib/study-shares.js).
+// ─── A study shared with a member ─────────────────────────────────────────────
+// Owner: share one of THEIR OWN studies with another member, with whichever parts
+// of their Study Notes they tick (none: the study alone), change it, stop sharing
+// (lib/study-shares.js). From the study open in the Library or its Study Notes page.
 // Recipient: read only. The shared page, its teaching (only while ticked), the
 // study's text (read only) and the "Shared with me" list. Every recipient route
 // looks the share up by id AND the session's userId (shareForRecipient) and then
@@ -43,19 +44,46 @@ function ownStudy(userId, studyId) {
   return s && s.userId === userId ? s : null;
 }
 
-// The Message a new share sends (fixed wording; the link goes under it).
-function shareMessage(topic) {
-  return 'I’ve shared my Study Notes on “' + String(topic || 'a study').trim() + '” with you. You can read them here:\n' +
-    '(They’re read-only. I can stop sharing at any time.)';
+// Whether the person shared with has anything of the owner's besides the study.
+// If the notes can't be read just now, what is ticked decides.
+function hasNotes(share, study) {
+  const parts = share.parts || {};
+  if (!PARTS.some(k => parts[k])) return false;
+  try { return notesPage.sharesNotes(notesPage.notesModel(share.ownerId, study.id, study), parts); }
+  catch { return true; }
+}
+// The owner's shares of a study and what each part holds: { shares, counts }.
+// Throws if the shares can't be read; counts is null if only the notes can't be.
+function ownerView(ownerId, studyId) {
+  const list = ownerShares(ownerId, studyId);
+  try {
+    const model = notesPage.notesModel(ownerId, studyId, ownStudy(ownerId, studyId));
+    return { shares: notesPage.describeShares(list, model), counts: notesPage.shareCounts(model) };
+  } catch { return { shares: list, counts: null }; }
+}
+
+// The Message a new share sends (fixed wording) and the link that goes under it.
+function shareMessage(topic, id, withNotes) {
+  const name = '“' + String(topic || 'a study').trim() + '”';
+  return withNotes ? {
+    text: 'I’ve shared my Study Notes on ' + name + ' with you. You can read them here:\n' +
+      '(They’re read-only. I can stop sharing at any time.)',
+    link: { href: shareUrl(id), label: 'Open Study Notes' },
+  } : {
+    text: 'I’ve shared my study on ' + name + ' with you. You can read it here:\n' +
+      '(It’s read-only. I can stop sharing at any time.)',
+    link: { href: studyUrl(id), label: 'Read the study' },
+  };
 }
 
 // One page for every "no": never says whose, or what, or why.
-function notShared(req, res) {
-  notesPage.messagePage(req, res, 404, 'These Study Notes are no longer shared with you.');
+function notShared(req, res, study) {
+  if (study) notesPage.messagePage(req, res, 404, 'This study is no longer shared with you.', 'Shared study');
+  else notesPage.messagePage(req, res, 404, 'These Study Notes are no longer shared with you.');
 }
 // Looks up the recipient's share; answers the request itself (and returns null)
-// when there isn't one or the store can't be read.
-function recipientShare(req, res, json) {
+// when there isn't one or the store can't be read. study: for the study's own page.
+function recipientShare(req, res, json, study) {
   let got;
   try { got = shareForRecipient(req.params.shareId, req.session.userId); }
   catch {
@@ -65,7 +93,7 @@ function recipientShare(req, res, json) {
   }
   if (!got) {
     if (json) res.status(404).json({ success: false, error: 'These Study Notes are no longer shared with you.' });
-    else notShared(req, res);
+    else notShared(req, res, study);
     return null;
   }
   return got;
@@ -98,14 +126,16 @@ router.get('/api/study-shares/with-me', requireAuth, (req, res) => {
     let got;
     try { got = shareForRecipient(s.id, userId); } catch { got = null; }
     if (!got) return;
+    const notes = hasNotes(got.share, got.study);
     out.push({
       id: s.id,
       topic: got.study.topic || 'Untitled study',
       ownerName: got.owner.fullName || 'A member',
       sharedAt: s.createdAt || null,
-      parts: PARTS.filter(k => s.parts && s.parts[k]),
-      url: shareUrl(s.id),
-      studyUrl: shareUrl(s.id) + '/study',
+      studyOnly: !notes,
+      parts: notes ? PARTS.filter(k => s.parts && s.parts[k]) : [],
+      url: notes ? shareUrl(s.id) : studyUrl(s.id),
+      studyUrl: studyUrl(s.id),
     });
   });
   out.sort((a, b) => (Date.parse(b.sharedAt) || 0) - (Date.parse(a.sharedAt) || 0));
@@ -139,22 +169,23 @@ router.put('/api/study-shares/with-me/:shareId/hide', requireAuth, writeLimiter,
 // Not gated: an owner can always see and stop their shares.
 router.get('/api/study-shares/:studyId', requireAuth, (req, res) => {
   if (!ownStudy(req.session.userId, req.params.studyId)) return res.status(404).json({ success: false, error: 'Study not found.' });
-  let list;
-  try { list = ownerShares(req.session.userId, req.params.studyId); } catch { return unavailable(res); }
-  res.json({ success: true, shares: list });
+  let view;
+  try { view = ownerView(req.session.userId, req.params.studyId); } catch { return unavailable(res); }
+  res.json({ success: true, shares: view.shares, counts: view.counts });
 });
 
 // ─── POST /api/study-shares/:studyId ──────────────────────────────────────────
-// Body: { recipientId, parts: { recaps, points, notes, teaching } }. Sharing with
+// Body: { recipientId, parts: { recaps, points, notes, teaching } }, each true or
+// false; all false shares the study alone. Sharing with
 // someone already shared with changes what's shared instead (no second share).
 router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async (req, res) => {
   const ownerId = req.session.userId;
   const studyId = req.params.studyId;
   const b = req.body || {};
   const parts = cleanParts(b.parts);
-  if (!parts) return res.status(400).json({ success: false, error: 'Tick at least one part to share.' });
+  if (!parts) return res.status(400).json({ success: false, error: 'Choose what to share.' });
   const study = ownStudy(ownerId, studyId);
-  if (!study) return res.status(404).json({ success: false, error: 'Only Study Notes on your own studies can be shared.' });
+  if (!study) return res.status(404).json({ success: false, error: 'Only your own studies can be shared.' });
   if (typeof b.recipientId !== 'string' || !b.recipientId) return res.status(400).json({ success: false, error: 'Choose a member to share with.' });
   if (b.recipientId === ownerId) return res.status(400).json({ success: false, error: 'You can’t share with yourself.' });
   let users;
@@ -166,7 +197,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
   try { mine = sharesStore.read().filter(s => s && s.ownerId === ownerId && s.studyId === studyId); }
   catch { return unavailable(res); }
   const existing = mine.find(s => s.recipientId === recipient.id);
-  if (!existing && mine.length >= PER_STUDY) return res.status(400).json({ success: false, error: `These Study Notes are already shared with ${PER_STUDY} people, which is the most for one study.` });
+  if (!existing && mine.length >= PER_STUDY) return res.status(400).json({ success: false, error: `This study is already shared with ${PER_STUDY} people, which is the most for one study.` });
   if (!existing) {
     let ok;
     try { ok = await takeNewShare(ownerId); }
@@ -194,7 +225,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
     console.error('[study-shares] share:', err.message);
     return unavailable(res);
   }
-  if (r.full) return res.status(400).json({ success: false, error: `These Study Notes are already shared with ${PER_STUDY} people, which is the most for one study.` });
+  if (r.full) return res.status(400).json({ success: false, error: `This study is already shared with ${PER_STUDY} people, which is the most for one study.` });
 
   // A new share: a Message from the owner, in their 1:1 thread, with the link.
   // The share stands whether or not the message can be sent. Re-sharing (a
@@ -202,7 +233,8 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
   let messageSent = null;
   if (r.created) {
     try {
-      await messages.sendAs(req.app, { from: ownerId, to: recipient.id, text: shareMessage(study.topic), link: { href: shareUrl(r.id), label: 'Open Study Notes' } });
+      const m = shareMessage(study.topic, r.id, hasNotes({ ownerId, parts }, study));
+      await messages.sendAs(req.app, { from: ownerId, to: recipient.id, text: m.text, link: m.link });
       messageSent = true;
     } catch (err) {
       console.error('[study-shares] share message:', err.message);
@@ -210,7 +242,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
     }
   }
   let list;
-  try { list = ownerShares(ownerId, studyId); } catch { list = null; }
+  try { list = ownerView(ownerId, studyId).shares; } catch { list = null; }
   res.json({ success: true, created: r.created, messageSent, share: list ? list.find(s => s.id === r.id) : { id: r.id, url: shareUrl(r.id) }, shares: list });
 });
 
@@ -219,7 +251,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
 router.put('/api/study-shares/:studyId/:shareId', requireAuth, gate, writeLimiter, async (req, res) => {
   const ownerId = req.session.userId;
   const parts = cleanParts(req.body && req.body.parts);
-  if (!parts) return res.status(400).json({ success: false, error: 'Tick at least one part to share. To share nothing, use Stop sharing.' });
+  if (!parts) return res.status(400).json({ success: false, error: 'Choose what to share.' });
   let r;
   try {
     r = await sharesStore.update(list => {
@@ -235,7 +267,7 @@ router.put('/api/study-shares/:studyId/:shareId', requireAuth, gate, writeLimite
   }
   if (!r.found) return res.status(404).json({ success: false, error: 'That share is no longer here.' });
   let list;
-  try { list = ownerShares(ownerId, req.params.studyId); } catch { list = null; }
+  try { list = ownerView(ownerId, req.params.studyId).shares; } catch { list = null; }
   res.json({ success: true, shares: list });
 });
 
@@ -257,7 +289,7 @@ router.delete('/api/study-shares/:studyId/:shareId', requireAuth, writeLimiter, 
   }
   if (!r.found) return res.status(404).json({ success: false, error: 'That share is no longer here.' });
   let list;
-  try { list = ownerShares(ownerId, req.params.studyId); } catch { list = null; }
+  try { list = ownerView(ownerId, req.params.studyId).shares; } catch { list = null; }
   res.json({ success: true, shares: list });
 });
 
@@ -357,7 +389,11 @@ function findItem(model, study, item) {
   }
   return null;
 }
-function hasPart(share, needs) { return !needs || !!(share && share.parts && share.parts[needs]); }
+// A section needs no part of its own, but Study Notes must be shared at all.
+function hasPart(share, needs) {
+  const parts = (share && share.parts) || {};
+  return needs ? !!parts[needs] : PARTS.some(k => parts[k]);
+}
 
 // Works out who is discussing what with whom. Answers the request itself (and
 // returns null) on any "no".
@@ -461,6 +497,8 @@ router.get('/study-notes/shared/:shareId', requireAuth, (req, res) => {
   const got = recipientShare(req, res, false);
   if (!got) return;
   const { share, study, owner } = got;
+  // The study alone: there are no notes to show.
+  if (!PARTS.some(k => share.parts && share.parts[k])) return res.redirect(studyUrl(share.id));
   let model;
   try { model = notesPage.notesModel(share.ownerId, study.id, study); }
   catch {
@@ -498,10 +536,11 @@ router.get('/api/study-notes/shared/:shareId/teaching', requireAuth, (req, res) 
 // The study's text, read only: no notepad, no highlight tools, no Teacher, no
 // bookmark, no Mark complete. The stored text already holds its verse text.
 router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
-  const got = recipientShare(req, res, false);
+  const got = recipientShare(req, res, false, true);
   if (!got) return;
   const { share, study, owner } = got;
-  const base = shareUrl(share.id);
+  const base  = shareUrl(share.id);
+  const notes = hasNotes(share, study);
   res.send(renderLayout({
     req, activeSection: 'library', title: study.topic || 'Study',
     content: `
@@ -512,8 +551,8 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
         <span class="guide-type-badge-slot shared-study-type-badge" id="sharedStudyTypeBadge"></span>
         <span class="guide-reading-level-slot shared-study-reading-level" id="sharedStudyReadingLevel"></span>
         <span class="guide-length-slot shared-study-length" id="sharedStudyLength"></span>
-        <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')} with their Study Notes. Read only.</p>
-        <a class="sn-link" href="${escapeHtml(base)}">Back to the Study Notes</a>
+        <p class="page-subtitle">Shared by ${escapeHtml(owner.fullName || 'a member')}${notes ? ' with their Study Notes' : ''}. Read only.</p>
+        ${notes ? `<a class="sn-link" href="${escapeHtml(base)}">Back to the Study Notes</a>` : '<a class="sn-link" href="/library">Back to Library</a>'}
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,

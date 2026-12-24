@@ -88,14 +88,21 @@
       })
       .catch(function () {});
   }
+  // Share with a member: the same window as the Study Notes page (study-share.js).
+  var libShareBtn = document.getElementById('libShareBtn');
+  if (libShareBtn) libShareBtn.addEventListener('click', function () {
+    if (currentInlineStudy && window.IronInkStudyShare) window.IronInkStudyShare.open(currentInlineStudy.id, libShareBtn);
+  });
   function studyNotesHref(id) { return '/study-notes/' + encodeURIComponent(id); }
-  // The open study's toolbar link and the Notes tab's links.
+  // The open study's toolbar links (Study Notes; Share with a member, which has the
+  // same member rule) and the Notes tab's links.
   function syncNotesLinks() {
     var link = document.getElementById('libNotesLink');
     if (link) {
       link.hidden = !(studyNotesAllowed && currentInlineStudy && currentInlineStudy.id);
       if (!link.hidden) link.href = studyNotesHref(currentInlineStudy.id);
     }
+    if (libShareBtn) libShareBtn.hidden = !(studyNotesAllowed && window.IronInkStudyShare && currentInlineStudy && currentInlineStudy.id);
     document.querySelectorAll('.notes-group-sn').forEach(function (a) { a.hidden = !studyNotesAllowed; });
   }
   function inProgressOf(id) {
@@ -2396,15 +2403,15 @@
   // ── Selection detection ────────────────────────────────────────────────────
   // A modal / form / dialog is open, so any selection is stale/incidental rather
   // than a deliberate highlight of study content. Covers: the Library study modal,
-  // the Study-page "Save to Library" form, the Study Chat modal, and any styled
-  // confirm/alert modal (modal.js). When any of these is up, the tooltip stays shut.
+  // the Study-page "Save to Library" form, the Study Chat modal, the Share with a
+  // member window, and any styled confirm/alert modal (modal.js). When any of these is up, the tooltip stays shut.
   function isBlockingOverlayOpen() {
     if (icmEl && icmEl.style.display !== 'none') return true;               // Study Chat
     var gm = document.getElementById('guideModal');
     if (gm && gm.style.display !== 'none') return true;                      // Library study modal
     var sp = document.getElementById('savePanel');
     if (sp && sp.style.display !== 'none') return true;                      // Save to Library form
-    if (document.querySelector('.ironink-modal-overlay')) return true;      // confirm / alert modal
+    if (document.querySelector('.ironink-modal-overlay, .ss-overlay')) return true;   // confirm / alert, Share with a member
     return false;
   }
 

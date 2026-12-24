@@ -139,6 +139,7 @@ router.get('/library', requireAuth, (req, res) => {
           <button class="guide-font-btn guide-font-btn-md" id="libFontResetBtn">A</button>
           <button class="guide-font-btn guide-font-btn-lg" id="libFontIncBtn">A+</button>
           <a class="guide-print-btn sn-toolbar-link" id="libNotesLink" href="/library" hidden>Study Notes</a>
+          <button type="button" class="guide-print-btn sn-toolbar-link" id="libShareBtn" hidden>Share with a member</button>
           <button class="guide-print-btn" id="libPrintBtn" title="Print or save as PDF">&#9113; Print / Download</button>
         </div>
         <div class="guide-body" id="libGuideBody"></div>
@@ -165,7 +166,7 @@ router.get('/library', requireAuth, (req, res) => {
     </div>
 
     <div id="tab-shared" class="lib-tab-content" style="display:none;">
-      <p class="shared-intro">Study Notes other members have shared with you. They are read only.</p>
+      <p class="shared-intro">Studies and Study Notes other members have shared with you. They are read only.</p>
       <div id="sharedWithMeList">
         <p class="library-loading-msg">Loading&#8230;</p>
       </div>
@@ -209,7 +210,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=108"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=109"></script><script src="/js/study-share.js?v=3"></script><script src="/js/shared-with-me.js?v=2"></script>',
   }));
 });
 

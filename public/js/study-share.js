@@ -1,25 +1,24 @@
 (function () {
   'use strict';
 
-  // "Share with a member" on the owner's Study Notes page (routes/study-shares.js).
-  // Pick a member, tick what they can read, see a preview, share; then, from the
-  // "Shared with" line, change what's shared, copy the link or stop sharing.
+  // "Share with a member" (routes/study-shares.js): on the owner's Study Notes page
+  // (its own button and "Shared with" line), and on a study open in the Library
+  // (library.js calls IronInkStudyShare.open). Pick a member, tick what they can
+  // read besides the study, see a preview, share; then, from a name already shared
+  // with, change what's shared, copy the link or stop sharing.
   // Built with createElement/textContent only.
 
-  var BOOT = window.STUDY_NOTES_BOOT || {};
-  if (BOOT.readOnly || !BOOT.canShare) return;
-  var shareBtn = document.getElementById('snShareBtn');
-  var line = document.getElementById('snShares');
-  if (!shareBtn || !line) return;
-
-  var shares = Array.isArray(BOOT.shares) ? BOOT.shares : null;
-  var counts = BOOT.shareCounts || {};
+  // The study being shared: { id, shares, counts }. shares: null when they can't be
+  // read. counts: what each part holds, null when that can't be read.
+  var cur = null;
+  var shareBtn = null;   // the button the window was opened from
+  var line = null;       // the Study Notes page's "Shared with" line
   var PARTS = [
     { k: 'recaps',   label: 'Key points',              on: true },
     { k: 'points',   label: 'Your saved points',       on: true },
     { k: 'notes',    label: 'Your notes on the study', on: true },
     { k: 'teaching', label: 'Full teaching',           on: false,
-      note: 'The full teaching includes your own questions and answers in the lesson.' },
+      note: 'Your whole lesson with the Teacher, including your own questions and answers.' },
   ];
 
   function el(tag, cls, text) {
@@ -42,30 +41,33 @@
     })
       .then(function (r) { return r.json().catch(function () { return null; }); })
       .then(function (d) {
-        if (d && d.error === 'member_feature') throw new Error('Sharing Study Notes is part of membership.');
+        if (d && d.error === 'member_feature') throw new Error('Sharing is part of membership.');
         if (!d || !d.success) throw new Error((d && d.error) || 'Please try again.');
         return d;
       });
   }
-  function studyPath(rest) { return encodeURIComponent(BOOT.studyId) + (rest ? '/' + encodeURIComponent(rest) : ''); }
+  function studyPath(study, rest) { return encodeURIComponent(study.id) + (rest ? '/' + encodeURIComponent(rest) : ''); }
 
-  // ── The "Shared with" line ───────────────────────────────────────────────
+  // ── The "Shared with" line, on the Study Notes page and in the window ─────
+  function drawNames(box) {
+    box.appendChild(el('span', 'sn-shares-label', 'Shared with '));
+    cur.shares.forEach(function (s, i) {
+      if (i) box.appendChild(document.createTextNode(', '));
+      var b = button(s.name + (s.active ? '' : ' (account not active)'), 'sn-share-name', function () { openChange(s, box === line ? b : shareBtn); });
+      b.setAttribute('aria-label', 'Shared with ' + s.name + ': change what’s shared or stop sharing');
+      box.appendChild(b);
+    });
+  }
   function drawLine() {
+    if (!line) return;
     line.textContent = '';
-    if (shares === null) {
+    if (cur.shares === null) {
       line.hidden = false;
-      line.appendChild(el('span', 'sn-muted', 'Who these notes are shared with can’t be shown right now.'));
+      line.appendChild(el('span', 'sn-muted', 'Who this is shared with can’t be shown right now.'));
       return;
     }
-    line.hidden = !shares.length;
-    if (!shares.length) return;
-    line.appendChild(el('span', 'sn-shares-label', 'Shared with '));
-    shares.forEach(function (s, i) {
-      if (i) line.appendChild(document.createTextNode(', '));
-      var b = button(s.name + (s.active ? '' : ' (account not active)'), 'sn-share-name', function () { openChange(s, b); });
-      b.setAttribute('aria-label', 'Shared with ' + s.name + ': change what’s shared or stop sharing');
-      line.appendChild(b);
-    });
+    line.hidden = !cur.shares.length;
+    if (cur.shares.length) drawNames(line);
   }
 
   // ── Dialog shell ─────────────────────────────────────────────────────────
@@ -112,7 +114,7 @@
     dlg.title.textContent = title;
     dlg.inner.textContent = '';
     build(dlg.inner);
-    var first = dlg.inner.querySelector('input, button, a[href]');
+    var first = dlg.inner.querySelector('.ss-search') || dlg.inner.querySelector('input, button, a[href]');
     if (first) first.focus();
   }
   function statusLine(parent) {
@@ -124,10 +126,18 @@
 
   // ── Pick a member ────────────────────────────────────────────────────────
   var members = null;
-  function openPick() {
-    openDialog('Share these Study Notes', shareBtn);
-    setView('Share these Study Notes', function (box) {
-      box.appendChild(el('p', 'ss-text', 'Choose a member. They’ll be able to read what you tick next, and nothing else. You can change it or stop sharing at any time.'));
+  // said: a line about what was just done, or nothing.
+  function openPick(said) {
+    openDialog('Share this study', shareBtn);
+    setView('Share this study', function (box) {
+      if (said) box.appendChild(statusLine(box)).textContent = said;
+      if (cur.shares && cur.shares.length) {
+        var who = el('p', 'ss-text');
+        drawNames(who);
+        who.appendChild(document.createTextNode('. Choose a name to change what’s shared or stop sharing.'));
+        box.appendChild(who);
+      }
+      box.appendChild(el('p', 'ss-text', 'Choose a member. They’ll be able to read this study and what you tick next, and nothing else. You can change it or stop sharing at any time.'));
       var label = el('label', 'ss-label', 'Search members');
       var input = el('input', 'form-input ss-search');
       input.type = 'text'; input.id = 'ssSearch'; input.autocomplete = 'off';
@@ -144,7 +154,7 @@
         var shown = (members || []).filter(function (m) { return !q || m.fullName.toLowerCase().indexOf(q) !== -1; });
         status.textContent = members && !shown.length ? 'No members found.' : '';
         shown.slice(0, 50).forEach(function (m) {
-          var already = (shares || []).find(function (s) { return s.recipientId === m.id; });
+          var already = (cur.shares || []).find(function (s) { return s.recipientId === m.id; });
           var b = button(m.fullName, 'ss-member', function () {
             if (already) openChange(already, shareBtn);
             else ticksView(m);
@@ -161,7 +171,7 @@
       fetch('/api/study-shares/members')
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (d && d.error === 'member_feature') throw new Error('Sharing Study Notes is part of membership.');
+          if (d && d.error === 'member_feature') throw new Error('Sharing is part of membership.');
           if (!d || !d.success) throw new Error((d && d.error) || 'The list of members couldn’t be loaded. Please try again.');
           members = d.members || [];
           draw();
@@ -172,6 +182,8 @@
 
   // ── What to share ────────────────────────────────────────────────────────
   function countText(k) {
+    var counts = cur.counts;
+    if (!counts) return '';
     if (k === 'teaching') return counts.teaching ? '' : ' (none yet; it will be shared as you add to it)';
     var n = counts[k] || 0;
     return n ? ' (' + n + ')' : ' (none yet; new ones will be shared as you add them)';
@@ -179,7 +191,7 @@
   // The tick boxes; returns a function giving { recaps, points, notes, teaching }.
   function ticks(box, start, onChange) {
     var fs = el('fieldset', 'ss-parts');
-    fs.appendChild(el('legend', 'ss-label', 'What they can read'));
+    fs.appendChild(el('legend', 'ss-text', 'They can read the whole study. Choose what else to include:'));
     var inputs = {};
     PARTS.forEach(function (p) {
       var row = el('label', 'ss-part');
@@ -203,6 +215,7 @@
     };
   }
   function anyTicked(parts) { return PARTS.some(function (p) { return parts[p.k]; }); }
+  // Their view of the Study Notes; not offered while they would get the study alone.
   function previewLink(getParts) {
     var a = el('a', 'sn-link ss-preview', 'See what they’ll see');
     a.target = '_blank';
@@ -210,47 +223,56 @@
     function update() {
       var parts = getParts();
       var list = PARTS.filter(function (p) { return parts[p.k]; }).map(function (p) { return p.k; });
-      a.href = '/study-notes/' + encodeURIComponent(BOOT.studyId) + '/preview?parts=' + list.join(',');
-      a.hidden = !list.length;
+      a.href = '/study-notes/' + encodeURIComponent(cur.id) + '/preview?parts=' + list.join(',');
+      a.hidden = !list.some(function (k) { return !cur.counts || cur.counts[k]; });
     }
     a.update = update;
     return a;
   }
 
   function ticksView(member) {
+    var study = cur;
     setView('Share with ' + member.fullName, function (box) {
       var get, prev, go;
-      function changed() { prev.update(); go.disabled = !anyTicked(get()); }
+      function changed() { prev.update(); }
       get = ticks(box, null, function () { changed(); });
       prev = previewLink(function () { return get(); });
       box.appendChild(prev);
       var status = statusLine(box);
       var row = el('div', 'ss-actions');
       go = button('Share', 'btn-primary ss-primary', function () {
+        var open = dlg;
         go.disabled = true;
         status.textContent = 'Sharing…';
-        api('POST', studyPath(), { recipientId: member.id, parts: get() })
+        api('POST', studyPath(study), { recipientId: member.id, parts: get() })
           .then(function (d) {
-            if (Array.isArray(d.shares)) shares = d.shares;
+            if (Array.isArray(d.shares)) study.shares = d.shares;
             drawLine();
-            doneView(member.fullName, d.share, d.messageSent);
+            if (dlg && dlg === open) doneView(member.fullName, d.share, d.messageSent);
           })
           .catch(function (err) { go.disabled = false; status.textContent = err.message; });
       });
       row.appendChild(go);
-      row.appendChild(button('Back', 'sn-btn', openPick));
+      row.appendChild(button('Back', 'sn-btn', function () { openPick(); }));
       box.appendChild(row);
       changed();
     });
   }
 
   // ── The link: shown after sharing and when changing a share ──────────────
+  // Returns a function that points it at the share as it is now.
   function linkRow(box, share) {
-    if (!share || !share.url) return;
-    var url = window.location.origin + share.url;
-    var label = el('label', 'ss-label', 'Link to these Study Notes');
+    if (!share || !share.url) return function () {};
+    var url;
+    var label = el('label', 'ss-label');
     var input = el('input', 'form-input ss-link');
-    input.type = 'text'; input.readOnly = true; input.value = url; input.id = 'ssLink';
+    input.type = 'text'; input.readOnly = true; input.id = 'ssLink';
+    function point(s) {
+      url = window.location.origin + s.url;
+      label.textContent = s.studyOnly ? 'Link to the study' : 'Link to these Study Notes';
+      input.value = url;
+    }
+    point(share);
     label.htmlFor = input.id;
     var status = el('p', 'ss-status');
     status.setAttribute('role', 'status');
@@ -268,17 +290,19 @@
     wrap.appendChild(input);
     wrap.appendChild(copy);
     [label, wrap, status].forEach(function (n) { box.appendChild(n); });
+    return point;
   }
 
   // messageSent: true (a Message with the link went to them), false (it couldn't
   // be sent), null (nothing new was shared, so no message).
   function doneView(name, share, messageSent) {
     setView('Shared with ' + name, function (box) {
+      var what = share && share.studyOnly ? 'this study' : 'these Study Notes';
       var text = messageSent === true
-        ? 'They’ll get a message from you in Messages with the link, and can also find these Study Notes in their Library, under Shared with me.'
+        ? 'They’ll get a message from you in Messages with the link, and can also find ' + what + ' in their Library, under Shared with me.'
         : messageSent === false
           ? 'Shared with ' + name + '. The message couldn’t be sent, but it’s in their Library under Shared with me.'
-          : 'They can find these Study Notes in their Library, under Shared with me.';
+          : 'They can find ' + what + ' in their Library, under Shared with me.';
       box.appendChild(el('p', 'ss-text', text));
       box.appendChild(el('p', 'ss-text', 'To send them the link yourself, copy it here.'));
       linkRow(box, share);
@@ -290,26 +314,29 @@
 
   // ── Change what's shared / Stop sharing ──────────────────────────────────
   function openChange(share, opener) {
+    var study = cur;
     if (!dlg) openDialog('Shared with ' + share.name, opener);
     else dlg.opener = opener;
     setView('Shared with ' + share.name, function (box) {
-      if (!share.active) box.appendChild(el('p', 'ss-text', 'This member’s account is not active, so they can’t see these notes now.'));
-      var get, prev, save;
-      function changed() { prev.update(); save.disabled = !anyTicked(get()); }
+      if (!share.active) box.appendChild(el('p', 'ss-text', 'This member’s account is not active, so they can’t see this now.'));
+      var get, prev, save, point;
+      function changed() { prev.update(); save.disabled = false; }
       get = ticks(box, share.parts, function () { changed(); });
       prev = previewLink(function () { return get(); });
       box.appendChild(prev);
       var status = statusLine(box);
       var row = el('div', 'ss-actions');
       save = button('Save', 'btn-primary ss-primary', function () {
+        var parts = get();
         save.disabled = true;
         status.textContent = 'Saving…';
-        api('PUT', studyPath(share.id), { parts: get() })
+        api('PUT', studyPath(study, share.id), { parts: parts })
           .then(function (d) {
-            if (Array.isArray(d.shares)) shares = d.shares;
+            if (Array.isArray(d.shares)) study.shares = d.shares;
             drawLine();
-            status.textContent = 'Saved. ' + share.name + ' now sees what is ticked.';
-            share = (shares || []).find(function (s) { return s.id === share.id; }) || share;
+            status.textContent = 'Saved. ' + share.name + (anyTicked(parts) ? ' can read the study and what is ticked.' : ' can read the study only.');
+            share = (study.shares || []).find(function (s) { return s.id === share.id; }) || share;
+            point(share);
             changed();
           })
           .catch(function (err) { save.disabled = false; status.textContent = err.message; });
@@ -318,10 +345,16 @@
       row.appendChild(button('Stop sharing', 'btn-discard', function () {
         var name = share.name, id = share.id;
         closeDialog();
-        var q = 'Stop sharing these Study Notes with ' + name + '? They won’t be able to see them any more.';
+        var q = 'Stop sharing this study with ' + name + '? They won’t be able to see it, or anything you shared with it, any more.';
         function go() {
-          api('DELETE', studyPath(id))
-            .then(function (d) { shares = Array.isArray(d.shares) ? d.shares : (shares || []).filter(function (s) { return s.id !== id; }); drawLine(); shareBtn.focus(); })
+          api('DELETE', studyPath(study, id))
+            .then(function (d) {
+              study.shares = Array.isArray(d.shares) ? d.shares : (study.shares || []).filter(function (s) { return s.id !== id; });
+              drawLine();
+              // The Library has no "Shared with" line to show it, so the window does.
+              if (line) shareBtn.focus();
+              else if (cur === study && !dlg && document.body.contains(shareBtn) && !shareBtn.hidden) openPick('Stopped sharing with ' + name + '.');
+            })
             .catch(function (err) { if (typeof window.showAlert === 'function') window.showAlert(err.message); else window.alert(err.message); });
         }
         if (typeof window.showConfirm === 'function') window.showConfirm(q, 'Stop sharing', go);
@@ -329,11 +362,33 @@
       }));
       row.appendChild(button('Close', 'sn-btn', closeDialog));
       box.appendChild(row);
-      linkRow(box, share);
+      point = linkRow(box, share);
       changed();
     });
   }
 
-  shareBtn.addEventListener('click', openPick);
+  // ── A study open in the Library ──────────────────────────────────────────
+  // Who it is shared with is asked for each time, so it is never out of date.
+  function openFor(studyId, opener) {
+    var study = cur = { id: studyId, shares: null, counts: null };
+    shareBtn = opener;
+    var open = openDialog('Share this study', opener), status;
+    setView('Share this study', function (box) { status = statusLine(box); status.textContent = 'Loading…'; });
+    api('GET', studyPath(study)).then(function (d) {
+      study.shares = d.shares;
+      study.counts = d.counts;
+      if (dlg === open) openPick();
+    }).catch(function (err) { status.textContent = err.message; });
+  }
+  window.IronInkStudyShare = { open: openFor };
+
+  // ── The Study Notes page ─────────────────────────────────────────────────
+  var BOOT = window.STUDY_NOTES_BOOT || {};
+  if (BOOT.readOnly || !BOOT.canShare) return;
+  shareBtn = document.getElementById('snShareBtn');
+  line = document.getElementById('snShares');
+  if (!shareBtn || !line) return;
+  cur = { id: BOOT.studyId, shares: Array.isArray(BOOT.shares) ? BOOT.shares : null, counts: BOOT.shareCounts || null };
+  shareBtn.addEventListener('click', function () { openPick(); });
   drawLine();
 })();

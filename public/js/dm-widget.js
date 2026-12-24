@@ -22,6 +22,7 @@
   // bubble. Only the patterns lib/messages-store.js allows are drawn.
   var LINK_PATTERNS = [
     /^\/study-notes\/shared\/[0-9a-f-]{36}(#item=[A-Za-z0-9_-]{1,80})?$/,
+    /^\/study-notes\/shared\/[0-9a-f-]{36}\/study$/,
     /^\/study-notes\/[A-Za-z0-9_-]{1,64}(#item=[A-Za-z0-9_-]{1,80})?$/,
   ];
   function decorate(div, m) {

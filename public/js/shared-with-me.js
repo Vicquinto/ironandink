@@ -1,8 +1,8 @@
 (function () {
   'use strict';
 
-  // Library: the "Shared with me" tab. Study Notes other members have shared with
-  // this member (routes/study-shares.js). The tab shows only when there is at
+  // Library: the "Shared with me" tab. Studies, and any Study Notes with them, that
+  // other members have shared with this member (routes/study-shares.js). The tab shows only when there is at
   // least one. library.js switches tabs; this fills the list, and refreshes it
   // each time the tab is opened. Built with createElement/textContent only.
 
@@ -27,7 +27,7 @@
     return fetch('/api/study-shares/with-me')
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d || !d.success) throw new Error((d && d.error) || 'Shared Study Notes couldn’t be loaded.');
+        if (!d || !d.success) throw new Error((d && d.error) || 'What is shared with you couldn’t be loaded.');
         var shares = d.shares || [];
         if (shares.length) tab.hidden = false;
         else if (showTab) tab.hidden = true;
@@ -49,8 +49,8 @@
       var card = el('div', 'shared-entry');
       card.appendChild(el('h3', 'shared-entry-title', s.topic));
       var when = fmtDate(s.sharedAt);
-      card.appendChild(el('p', 'shared-entry-meta', 'Study Notes by ' + s.ownerName + (when ? ' · shared ' + when : '')));
-      card.appendChild(el('p', 'shared-entry-parts', (s.parts || []).map(function (k) { return PART_NAMES[k] || k; }).join(' · ')));
+      card.appendChild(el('p', 'shared-entry-meta', (s.studyOnly ? 'Study by ' : 'Study Notes by ') + s.ownerName + (when ? ' · shared ' + when : '')));
+      if (!s.studyOnly) card.appendChild(el('p', 'shared-entry-parts', (s.parts || []).map(function (k) { return PART_NAMES[k] || k; }).join(' · ')));
       var row = el('div', 'shared-entry-actions');
       var open = el('a', 'sn-link', 'Open Study Notes');
       open.href = s.url;
@@ -73,7 +73,7 @@
         if (typeof window.showConfirm === 'function') window.showConfirm(q, 'Remove', go);
         else if (window.confirm(q)) go();
       });
-      [open, study, remove].forEach(function (n) { row.appendChild(n); });
+      (s.studyOnly ? [study, remove] : [open, study, remove]).forEach(function (n) { row.appendChild(n); });
       card.appendChild(row);
       list.appendChild(card);
     });

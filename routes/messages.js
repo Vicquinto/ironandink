@@ -116,7 +116,7 @@ router.get('/messages', requireAuth, (req, res) => {
 window.__dm       = ${safeJson({ threads: myThreads, users: allUsers, me: userId })};
 window.__presence = ${safeJson({ online: onlineList })};
 </script>
-<script src="/js/messages.js?v=7"></script>`;
+<script src="/js/messages.js?v=8"></script>`;
 
   res.send(renderLayout({ req, activeSection: 'messages', title: 'Messages', content, scripts }));
 });
