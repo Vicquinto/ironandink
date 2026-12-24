@@ -325,6 +325,7 @@
   // ── Display Study ──────────────────────────────────────────────────────────
   function displayStudy(data) {
     currentStudy = data;
+    if (saveBtn) { saveBtn.textContent = 'Save to My Library'; saveBtn.disabled = false; }
     if (guideTitle)      guideTitle.textContent  = data.topic || '';
     if (guideBadge)      guideBadge.textContent  = data.translation || 'ASV';
     if (guideBody)       guideBody.innerHTML     = renderMarkdown(data.content || '');
@@ -360,33 +361,41 @@
   }
 
   // ── Save to Library ────────────────────────────────────────────────────────
+  // The server saves a room's study once for each member. The button says when it is
+  // saved but can still be pressed: a member who deletes their copy can save it again.
   if (saveBtn) {
     saveBtn.addEventListener('click', async function () {
       if (!currentStudy) return;
+      var study = currentStudy;
       saveBtn.disabled = true;
       try {
         var res  = await fetch('/api/library/save', {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify({
-            topic:       currentStudy.topic,
-            content:     currentStudy.content,
-            translation: currentStudy.translation,
+            topic:       study.topic,
+            content:     study.content,
+            translation: study.translation,
             tags:        '',
             rating:      0,
             createdAt:   new Date().toISOString(),
+            fromRoom:    true,
           }),
         });
         var data = await res.json();
         if (data.success) {
-          showToast('Saved to Library.');
+          if (study === currentStudy) saveBtn.textContent = 'Saved to Library ✓';
+          showToast(!data.already ? 'Saved to Library.'
+            : data.kept ? 'You already have this study, in Admin > Start here.'
+            : data.study && data.study.archived === true ? 'This study is already in your Library, under Archived.'
+            : 'This study is already in your Library.');
         } else {
           showToast('Error: ' + (data.error || 'Save failed.'), true);
         }
       } catch (err) {
         showToast('Error: ' + err.message, true);
       } finally {
-        saveBtn.disabled = false;
+        if (study === currentStudy) saveBtn.disabled = false;
       }
     });
   }

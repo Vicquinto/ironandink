@@ -494,7 +494,7 @@ router.get('/room/:code', requireAuth, (req, res) => {
   <script src="/js/study-badges.js?v=8"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
-  <script src="/js/room.js?v=27"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=2"></script>' : ''}
+  <script src="/js/room.js?v=28"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=2"></script>' : ''}
   <script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=109"></script>`,
   }));
 });

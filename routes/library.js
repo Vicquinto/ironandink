@@ -309,6 +309,14 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
     return res.json({ success: true, study: holder, ...keptFlag(holder), ...link });
   }
 
+  // From a live Room (room.js): the room's study has no save id, so the member's own
+  // copy is known by its text, whatever they have since named it. Nothing is saved
+  // or changed when they have one.
+  if (req.body.fromRoom === true) {
+    const have = studies.find(s => s.userId === req.session.userId && s.content === content);
+    if (have) return res.json({ success: true, study: have, already: true, ...keptFlag(have) });
+  }
+
   const userSettings = req.session.user && req.session.user.settings;
   const validLevels  = ['foundations', 'journeyman', 'scholar'];
   // The shared type list (lib/study-types.js), so a new type can never be
