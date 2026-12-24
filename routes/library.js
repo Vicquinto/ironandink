@@ -5,7 +5,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const { aiRequest, conversation, ours, typed, passage, READER_RULE } = require('../lib/ai-text');
 const rateLimit = require('express-rate-limit');
 const { randomUUID } = require('crypto');
-const { requireAuth, renderLayout, getIsAdmin } = require('./layout');
+const { requireAuth, renderLayout } = require('./layout');
 const notepadRoutes = require('./notepad');
 const { deleteBookmarksForStudy } = require('./study-bookmarks');
 const { deleteMarksForStudy } = require('./study-marks');
@@ -72,17 +72,8 @@ function keptFlag(study) {
   return view && view.keptIds.length ? { kept: true } : {};
 }
 
-// My highlights (public/js/my-highlights.js): THE one place that says who has it.
-// Admins only for now; to open it to every member, return true. It asks the server
-// for nothing new: its marks and notes come from /api/study-marks and /api/notepad,
-// which give each member only their own.
-function mayUseMyHighlights(req) {
-  return getIsAdmin(req);
-}
-
 // ─── GET /library ─────────────────────────────────────────────────────────────
 router.get('/library', requireAuth, (req, res) => {
-  const myHighlights = mayUseMyHighlights(req);
   const content = `
     <div class="page-header">
       <h2 class="page-title">Library</h2>
@@ -136,7 +127,6 @@ router.get('/library', requireAuth, (req, res) => {
           <span class="guide-reading-level-slot" id="libGuideReadingLevel"></span>
           <span class="guide-length-slot" id="libGuideLength"></span>
         </div>
-        ${myHighlights ? '<div id="libMyHighlights"></div>' : ''}
         <div id="libArchivedNote" class="lib-archived-note" hidden>
           <span class="lib-archived-label">Archived</span>
           <button type="button" id="libUnarchiveBtn" class="lib-archived-unarchive">Unarchive</button>
@@ -217,7 +207,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=2"></script>' + (myHighlights ? '<script src="/js/my-highlights.js?v=2"></script>' : '') + '<script src="/js/library.js?v=104"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=105"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
