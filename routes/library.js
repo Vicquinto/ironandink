@@ -99,7 +99,7 @@ router.get('/library', requireAuth, (req, res) => {
           <option value="1">Any rated</option>
         </select>
         <select id="filterStatus" class="form-select library-filter-select" aria-label="Show studies">
-          <option value="">All studies</option>
+          <option value="">Main Library</option>
           <option value="studying">Studying</option>
           <option value="completed">Completed</option>
           <option value="archived">Archived</option>

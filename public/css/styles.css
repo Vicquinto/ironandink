@@ -9989,7 +9989,7 @@ a.sm-book-tile.is-studied.is-filtered-out {
 @media (max-width: 600px) {
   .library-filter-bar { flex-wrap: wrap; gap: 10px; }
   .library-filter-input { flex: 1 1 100%; max-width: none; }
-  .library-filter-select { flex: 1 1 140px; width: auto; min-width: 0; }
+  .library-filter-select { flex: 1 1 140px; width: auto; min-width: 0; padding-left: 10px; padding-right: 28px; }   /* room for "Main Library" */
   .library-study-count { margin-left: 0; }
   .lib-select-btn,
   .lib-select-link,
