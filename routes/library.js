@@ -9,6 +9,8 @@ const { requireAuth, renderLayout } = require('./layout');
 const notepadRoutes = require('./notepad');
 const { deleteBookmarksForStudy } = require('./study-bookmarks');
 const { deleteMarksForStudy } = require('./study-marks');
+const { mayUseLinkedStudies } = require('./linked-studies');
+const linkedStudies = require('../lib/linked-studies');
 const { sessionsStore, keptStore, deleteKeptLessons, deleteSessions } = require('../lib/teacher-store');
 const { notesStore, deleteStudyNotes } = require('../lib/study-notes');
 const { sharesStore, deleteSharesForStudy } = require('../lib/study-shares');
@@ -131,7 +133,7 @@ router.get('/library', requireAuth, (req, res) => {
           <span class="lib-archived-label">Archived</span>
           <button type="button" id="libUnarchiveBtn" class="lib-archived-unarchive">Unarchive</button>
         </div>
-        <div id="libLineageCrumb" class="lib-lineage-crumb" style="display:none;"></div>
+        ${mayUseLinkedStudies(req) ? '<div id="libLinkedLine" class="lib-linked-line" hidden></div>\n        ' : ''}<div id="libLineageCrumb" class="lib-lineage-crumb" style="display:none;"></div>
         <div class="guide-font-toolbar">
           <button class="guide-font-btn guide-font-btn-sm" id="libFontDecBtn">A&#8722;</button>
           <button class="guide-font-btn guide-font-btn-md" id="libFontResetBtn">A</button>
@@ -207,7 +209,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=105"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=106"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -536,6 +538,9 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
   // …and the owner's highlights, bold and underline in it.
   deleteMarksForStudy(req.params.id)
     .catch(err => console.error('Marks cascade delete failed:', err.message));
+  // …and its place in a Linked Studies group.
+  linkedStudies.removeStudy(req.session.userId, req.params.id)
+    .catch(err => console.error('Linked Studies cascade delete failed:', err.message));
 
   res.json({ success: true });
 });

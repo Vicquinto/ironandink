@@ -10,6 +10,8 @@ const {
   isCompleted, lastTouched,
 } = require('../lib/study-map');
 const { findExisting } = require('../lib/study-match');
+const { groupsFor } = require('../lib/linked-studies');
+const { mayUseLinkedStudies } = require('./linked-studies');
 
 // ─── Study Map ────────────────────────────────────────────────────────────────
 // A private look-back of the member's own study history: by area of theology,
@@ -140,7 +142,8 @@ function entryHtml(e, opts) {
   return `
         <li class="sm-entry" data-status="${statusOf(e)}">
           <div class="sm-entry-main">
-            <a class="sm-entry-title" href="${escapeHtml(openHref(e))}">${escapeHtml(e.topic)}</a>
+            ${o.number ? `<span class="sm-entry-num">${o.number}.</span>
+            ` : ''}<a class="sm-entry-title" href="${escapeHtml(openHref(e))}">${escapeHtml(e.topic)}</a>
             ${archivedTag(e)}
             <span class="sm-entry-date">${escapeHtml(fmtDate(e.savedAt))}</span>
             ${done}
@@ -260,6 +263,24 @@ function timelineView(entries) {
       </section>`).join('');
 }
 
+// Linked Studies (lib/linked-studies.js): the member's own named groups, each
+// study with its place in the group, which stays the same under a filter.
+function linkedView(entries, userId) {
+  const byId = new Map(entries.map(e => [e.id, e]));
+  let groups;
+  try { groups = groupsFor(userId, new Set(byId.keys())); }
+  catch { return '<p class="sm-empty">Your Linked Studies can’t be shown right now. Please try again later.</p>'; }
+  if (!groups.length) {
+    return '<p class="sm-empty">Studies you link together will gather here. To link one, press the pencil on a study in your Library and name its group.</p>';
+  }
+  return groups.map(g => `
+      <section class="sm-area" id="linked-${escapeHtml(g.id)}" data-filterable="note">
+        <h3 class="sm-area-title">${escapeHtml(g.name)}</h3>
+        <ul class="sm-entries">${g.studyIds.map((id, i) => entryHtml(byId.get(id), { number: i + 1 })).join('')}</ul>
+        ${FILTER_EMPTY_NOTE}
+      </section>`).join('');
+}
+
 // One suggestion (or ''), from pickRevisit: { study, kind }.
 //   revisit  — a completed study: "Open" and "Check my understanding"
 //   continue — a study still in progress: "Open" and "Study with the Teacher"
@@ -300,21 +321,24 @@ const FILTER_HTML = `
 router.get('/study-map', requireAuth, (req, res) => {
   const entries = memberEntries(req.session.userId);
   const revisit = pickRevisit(entries, revisitPrefs(req.session.userId));
+  const linked  = mayUseLinkedStudies(req);
 
   const body = entries.length ? `
     ${revisitHtml(revisit, false)}
 
     ${FILTER_HTML}
 
-    <div class="lib-tabs sm-tabs" role="tablist" aria-label="Study Map views">
+    <div class="lib-tabs sm-tabs${linked ? ' sm-tabs--four' : ''}" role="tablist" aria-label="Study Map views">
       <button type="button" class="lib-tab active" role="tab" data-view="areas" aria-selected="true">By area</button>
       <button type="button" class="lib-tab" role="tab" data-view="books" aria-selected="false">By book</button>
-      <button type="button" class="lib-tab" role="tab" data-view="timeline" aria-selected="false">Timeline</button>
+      <button type="button" class="lib-tab" role="tab" data-view="timeline" aria-selected="false">Timeline</button>${linked ? `
+      <button type="button" class="lib-tab" role="tab" data-view="linked" aria-selected="false">Linked Studies</button>` : ''}
     </div>
 
     <div class="sm-view" id="smViewAreas" data-view="areas">${areasView(entries)}</div>
     <div class="sm-view" id="smViewBooks" data-view="books" hidden>${booksView(entries)}</div>
-    <div class="sm-view" id="smViewTimeline" data-view="timeline" hidden>${timelineView(entries)}</div>`
+    <div class="sm-view" id="smViewTimeline" data-view="timeline" hidden>${timelineView(entries)}</div>${linked ? `
+    <div class="sm-view" id="smViewLinked" data-view="linked" hidden>${linkedView(entries, req.session.userId)}</div>` : ''}`
     : `
     <div class="sm-empty-state">
       <p>Your Study Map fills in as you save studies to your Library.</p>
@@ -334,7 +358,7 @@ router.get('/study-map', requireAuth, (req, res) => {
     activeSection: 'study-map',
     title: 'Study Map',
     content,
-    scripts: '<script src="/js/study-map.js?v=5"></script>',
+    scripts: '<script src="/js/study-map.js?v=6"></script>',
   }));
 });
 

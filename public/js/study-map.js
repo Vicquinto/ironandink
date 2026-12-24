@@ -7,7 +7,10 @@
   // rendered and escaped on the server; this only shows, hides and dismisses.
 
   var VIEW_KEY = 'ironink_study_map_view';
-  var VIEWS = ['areas', 'books', 'timeline'];
+  // 'linked' (Linked Studies) is on the page only for a member who has it.
+  var VIEWS = ['areas', 'books', 'timeline', 'linked'].filter(function (v) {
+    return v !== 'linked' || document.querySelector('.sm-view[data-view="linked"]');
+  });
 
   function initViews() {
     var tabs  = document.querySelectorAll('.sm-tabs .lib-tab');
@@ -22,23 +25,25 @@
         t.setAttribute('aria-selected', on ? 'true' : 'false');
       });
       panes.forEach(function (p) { p.hidden = p.dataset.view !== view; });
-      if (remember) { try { localStorage.setItem(VIEW_KEY, view); } catch (e) {} }
+      // Linked Studies is never the view the page opens on by itself.
+      if (remember && view !== 'linked') { try { localStorage.setItem(VIEW_KEY, view); } catch (e) {} }
     }
 
     tabs.forEach(function (t) {
       t.addEventListener('click', function () { show(t.dataset.view, true); });
     });
 
-    // A link to a book or area (e.g. from the Dashboard) opens the view that
+    // A link to a book, area or Linked Studies group (e.g. from the Dashboard) opens the view that
     // holds it; otherwise the member's last view.
     var hash = (window.location.hash || '').replace(/^#/, '');
     var start = null;
     if (/^book-/.test(hash)) start = 'books';
     else if (/^area-/.test(hash)) start = 'areas';
+    else if (/^linked-/.test(hash)) start = 'linked';
     else if (VIEWS.indexOf(hash) !== -1) start = hash;
     if (!start) { try { start = localStorage.getItem(VIEW_KEY); } catch (e) {} }
     show(start || 'areas', false);
-    if (hash && /^(book|area)-/.test(hash)) {
+    if (hash && /^(book|area|linked)-/.test(hash)) {
       var target = document.getElementById(hash);
       if (target && target.scrollIntoView) target.scrollIntoView({ block: 'start' });
     }
@@ -61,7 +66,7 @@
     });
   }
 
-  // All / Not completed / Completed — one filter across all three views, remembered
+  // All / Not completed / Completed — one filter across every view, remembered
   // the same way as the view. Entries carry data-status; groups with nothing
   // left are hidden; a section marked data-filterable="note" says so, one
   // marked "hide" is hidden; book tiles with no study in that state are quieted.
@@ -113,7 +118,8 @@
     apply(start || 'all', false);
   }
 
-  function init() { initViews(); initFilter(); initRevisit(); }
+  // The filter first: it hides entries, and a link's target is scrolled to after.
+  function init() { initFilter(); initViews(); initRevisit(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

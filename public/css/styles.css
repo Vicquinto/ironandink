@@ -1483,6 +1483,9 @@ body {
   border: 1px solid rgba(160,132,92,0.35);
   border-radius: 8px;
   box-shadow: 0 12px 40px rgba(40,26,12,0.28);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;   /* Save stays reachable on a small screen */
 }
 .card-edit-popup-inner { padding: 16px 18px; }
 .card-edit-popup-header {
@@ -10770,4 +10773,19 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
   #printArea .sm-pink.sm-pink     { background: #F0A8B4 !important; }
   #printArea .sm-orange.sm-orange { background: #F2AE62 !important; }
   #printArea .study-mark, #printArea .guide-vnum { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ─── LINKED STUDIES (routes/linked-studies.js) ─────────────────────────────── */
+.card-edit-linked { display: flex; align-items: flex-end; gap: 8px; }
+.card-edit-linked-name { flex: 1 1 auto; min-width: 0; }
+.card-edit-linked-order { flex: 0 0 72px; }
+.card-edit-linked .form-input { width: 100%; }
+.card-edit-linked-msg { margin: 6px 0 0; color: #7a1f1f; font-size: 0.9rem; line-height: 1.4; }
+.card-edit-linked-msg[hidden], .lib-linked-line[hidden] { display: none; }
+.lib-linked-line { margin: 8px 0 4px; color: var(--warm-brown); font-size: 0.92rem; line-height: 1.7; overflow-wrap: anywhere; }
+.lib-linked-line a { color: var(--accent); }
+.sm-entry-num { color: var(--warm-brown); font-size: 0.92rem; }
+@media (max-width: 600px) {
+  .sm-tabs--four .lib-tab { flex: 1 1 auto; min-height: 44px; padding: 8px 6px 10px; font-size: 0.75rem; letter-spacing: 0.03em; }
+  .lib-linked-line a { display: inline-block; padding: 8px 0; }
 }

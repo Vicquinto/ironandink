@@ -428,7 +428,7 @@ router.get('/dashboard', requireAuth, (req, res) => {
 `;
 
   const scripts = `
-  <script src="/js/study-map.js?v=5"></script>
+  <script src="/js/study-map.js?v=6"></script>
   <script>
     (function() {
       const h = new Date().getHours();

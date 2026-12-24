@@ -1,0 +1,62 @@
+const express   = require('express');
+const rateLimit = require('express-rate-limit');
+const { requireAuth, getIsAdmin } = require('./layout');
+const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink } = require('../lib/linked-studies');
+
+// Linked Studies (lib/linked-studies.js): read and changed from the Library's Edit
+// Study panel, shown on the Study Map. userId is always the session's, and only the
+// member's own groups and studies can be read or changed.
+
+const router = express.Router();
+
+// Who has Linked Studies: admins, while it is on trial. The one place this is
+// decided; the Library, the Study Map and the routes below all ask here.
+function mayUseLinkedStudies(req) { return getIsAdmin(req); }
+
+function gate(req, res, next) {
+  if (!mayUseLinkedStudies(req)) return res.status(404).json({ success: false, error: 'Not found.' });
+  next();
+}
+
+// Under the global /api/ limiter, as marks and bookmarks have.
+const writeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max:      50,
+  message:  { success: false, error: 'Too many requests. Please wait a moment and try again.' },
+  standardHeaders: true,
+  legacyHeaders:   false,
+});
+
+function sendGroups(res, userId) {
+  res.json({ success: true, groups: groupsFor(userId, ownStudyIds(userId)) });
+}
+function unavailable(res, err) {
+  console.error('[linked-studies]', err.message);
+  return res.status(503).json({ success: false, error: 'Linked Studies isn’t available right now.' });
+}
+
+// ─── GET /api/linked-studies ──────────────────────────────────────────────────
+router.get('/api/linked-studies', requireAuth, gate, (req, res) => {
+  try { sendGroups(res, req.session.userId); }
+  catch (err) { unavailable(res, err); }
+});
+
+// ─── PUT /api/linked-studies/study/:studyId ───────────────────────────────────
+// Body: { name, order?, rename? } (setLink). Answers with the groups as they now are.
+router.put('/api/linked-studies/study/:studyId', requireAuth, gate, writeLimiter, async (req, res) => {
+  const { name, order, rename } = req.body || {};
+  if (typeof name !== 'string') return res.status(400).json({ success: false, error: 'Missing group name.' });
+  if (cleanName(name).length > NAME_MAX) {
+    return res.status(400).json({ success: false, error: `Please keep the group’s name to ${NAME_MAX} characters.` });
+  }
+  if (order !== undefined && order !== null && !(Number.isInteger(order) && order >= 1)) {
+    return res.status(400).json({ success: false, error: 'Order must be a whole number, such as 1 or 2.' });
+  }
+  try {
+    const r = await setLink(req.session.userId, req.params.studyId, { name, order, rename: rename === true });
+    if (r.error) return res.status(r.status).json({ success: false, error: r.error });
+    sendGroups(res, req.session.userId);
+  } catch (err) { unavailable(res, err); }
+});
+
+module.exports = { router, mayUseLinkedStudies };

@@ -56,6 +56,8 @@ data/*.backup-verse-numbers-*.json
 data/study_bookmarks.json
 # Study marks: highlights, bold, underline (routes/study-marks.js)
 data/study_marks.json
+# Linked Studies: members' own groups of studies (lib/linked-studies.js)
+data/linked_studies.json
 # Main points of members' studies: removed from the app, but the file may still be on the server
 data/main_points.json
 sessions/

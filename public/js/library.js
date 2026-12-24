@@ -38,6 +38,7 @@
       loadStudyBookmarks();
       loadTeacherProgress();
       loadStudyNotes();
+      loadLinked();
       return true;
     } catch (err) {
       document.getElementById('studyCardsGrid').innerHTML =
@@ -416,6 +417,148 @@
     selectGrid = null;
   }
 
+  // ── Linked Studies ─────────────────────────────────────────────────────────
+  // The member's named groups of studies (routes/linked-studies.js), set in the Edit
+  // Study popup and shown on the Study Map. Only for a member who has them: the
+  // server puts #libLinkedLine on the page then, and without it none of this runs.
+  var linkedLine   = document.getElementById('libLinkedLine');
+  var linkedGroups = null;   // [{ id, name, studyIds }]; null until loaded, or if it couldn't be
+  var linkedEdit   = null;   // the popup's group as it opened: { name, place, orderTouched }
+  var linkedAsking = false;  // the rename-or-move question is up, so the popup stays open
+
+  function linkedClean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function linkedKey(s) { return linkedClean(s).toLowerCase(); }
+  function linkedGroupOf(id) {
+    return (linkedGroups || []).find(function (g) { return g.studyIds.indexOf(id) !== -1; }) || null;
+  }
+  function loadLinked() {
+    if (!linkedLine) return Promise.resolve();
+    return fetch('/api/linked-studies')
+      .then(function (r) { return r.json(); })
+      .then(function (d) { linkedGroups = d && d.success && Array.isArray(d.groups) ? d.groups : null; })
+      .catch(function () { linkedGroups = null; })
+      .then(syncLinkedLine);
+  }
+  // The open study's line, when its group has another study to go to.
+  function syncLinkedLine() {
+    if (!linkedLine) return;
+    var g = currentInlineStudy && linkedGroupOf(currentInlineStudy.id);
+    linkedLine.textContent = '';
+    linkedLine.hidden = !(g && g.studyIds.length > 1);
+    if (linkedLine.hidden) return;
+    linkedLine.appendChild(document.createTextNode('Linked Studies: '));
+    var a = document.createElement('a');
+    a.href = '/study-map#linked-' + encodeURIComponent(g.id);
+    a.textContent = g.name;
+    linkedLine.appendChild(a);
+  }
+
+  var LINKED_ROW_HTML =
+    '<div class="card-edit-row">' +
+      '<div class="card-edit-linked">' +
+        '<div class="card-edit-linked-name">' +
+          '<label class="card-edit-label" for="cardEditGroup">Linked Studies group</label>' +
+          '<input type="text" class="form-input" id="cardEditGroup" list="cardEditGroups" maxlength="80" autocomplete="off">' +
+          '<datalist id="cardEditGroups"></datalist>' +
+        '</div>' +
+        '<div class="card-edit-linked-order">' +
+          '<label class="card-edit-label" for="cardEditOrder">Order</label>' +
+          '<input type="number" class="form-input" id="cardEditOrder" min="1" step="1" inputmode="numeric">' +
+        '</div>' +
+      '</div>' +
+      '<p class="card-edit-linked-msg" role="alert" hidden></p>' +
+    '</div>';
+
+  function linkedMsg(text) {
+    var p = editPopup.querySelector('.card-edit-linked-msg');
+    p.textContent = text || '';
+    p.hidden = !text;
+    if (text && p.scrollIntoView) p.scrollIntoView({ block: 'nearest' });
+  }
+  function wireLinkedFields(el) {
+    var name = el.querySelector('#cardEditGroup'), order = el.querySelector('#cardEditOrder');
+    order.addEventListener('input', function () { linkedEdit.orderTouched = true; });
+    // The place shown belongs to the group the study is in now, not to another one.
+    name.addEventListener('input', function () {
+      if (linkedEdit.orderTouched) return;
+      order.value = linkedKey(name.value) === linkedKey(linkedEdit.name) ? linkedEdit.place : '';
+    });
+  }
+  function fillLinkedFields(studyId) {
+    var name = editPopup.querySelector('#cardEditGroup'), order = editPopup.querySelector('#cardEditOrder');
+    var g = linkedGroupOf(studyId);
+    linkedEdit = { name: g ? g.name : '', place: g ? String(g.studyIds.indexOf(studyId) + 1) : '', orderTouched: false };
+    name.value  = linkedEdit.name;
+    order.value = linkedEdit.place;
+    name.disabled = order.disabled = !linkedGroups;
+    linkedMsg('');
+    var list = editPopup.querySelector('#cardEditGroups');
+    list.textContent = '';
+    (linkedGroups || []).forEach(function (x) {
+      var o = document.createElement('option');
+      o.value = x.name;
+      list.appendChild(o);
+    });
+  }
+  function openLinkedFields(studyId) {
+    fillLinkedFields(studyId);
+    if (linkedGroups) return;
+    loadLinked().then(function () {
+      if (editPopupStudyId !== studyId) return;
+      fillLinkedFields(studyId);
+      if (!linkedGroups) linkedMsg('Linked Studies isn\u2019t available right now. You can still change everything else.');
+    });
+  }
+
+  // What the popup's group fields ask for: null (nothing changed), { error }, or
+  // the body to send. A new name for a group with other studies asks first.
+  function readLinkedChange(studyId) {
+    if (!linkedLine || !linkedGroups) return null;
+    var orderEl = editPopup.querySelector('#cardEditOrder');
+    var name    = linkedClean(editPopup.querySelector('#cardEditGroup').value);
+    var raw     = orderEl.value.trim();
+    var badOrder = (orderEl.validity && orderEl.validity.badInput) || (raw && !/^0*[1-9]\d{0,5}$/.test(raw));
+    if (name && linkedEdit.orderTouched && badOrder) return { error: 'Order must be a whole number, such as 1 or 2.' };
+    if (!name && linkedEdit.orderTouched && raw && !linkedEdit.name) return { error: 'Name a group to give this study an order in it.' };
+    var orderChanged = !!name && linkedEdit.orderTouched && raw !== linkedEdit.place;
+    if (name === linkedEdit.name && !orderChanged) return null;
+    var body = { name: name };
+    if (name && linkedEdit.orderTouched) body.order = raw ? parseInt(raw, 10) : null;
+    return body;
+  }
+  function askLinkedRename(studyId, body) {
+    var g = linkedGroupOf(studyId);
+    var known = (linkedGroups || []).some(function (x) { return linkedKey(x.name) === linkedKey(body.name); });
+    if (!body.name || !g || g.studyIds.length < 2 || known) return Promise.resolve(true);
+    linkedAsking = true;
+    return new Promise(function (resolve) {
+      function answer(ok, rename) {
+        return function () { if (rename) body.rename = true; linkedAsking = false; resolve(ok); };
+      }
+      showChoice('Rename the whole group from \u201c' + g.name + '\u201d to \u201c' + body.name + '\u201d, or move only this study to a new group?', [
+        { label: 'Rename the group',     primary: true, onClick: answer(true, true) },
+        { label: 'Move only this study', onClick: answer(true, false) },
+        { label: 'Cancel', cancel: true, onClick: answer(false, false) },
+      ]);
+    });
+  }
+  // Resolves with '' or why the link was not saved.
+  function saveLinked(studyId, body) {
+    return fetch('/api/linked-studies/study/' + encodeURIComponent(studyId), {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(body),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.success) return (d && d.error) || 'Please try again.';
+        linkedGroups = d.groups;
+        syncLinkedLine();
+        return '';
+      })
+      .catch(function () { return 'Please try again.'; });
+  }
+
   // ── Floating edit popup (single instance, reused for every card) ────────────
   // Replaces the old inline .card-edit-panel. Fixed-positioned overlay so opening
   // the editor never changes card heights / stretches neighbors in the grid.
@@ -449,6 +592,7 @@
           '<label class="card-edit-label">Rating</label>' +
           '<div class="edit-star-row">' + starsHtml + '</div>' +
         '</div>' +
+        (linkedLine ? LINKED_ROW_HTML : '') +
         '<div class="card-edit-row">' +
           '<label class="share-toggle-row">' +
             '<input type="checkbox" class="card-edit-share">' +
@@ -461,6 +605,7 @@
         '</div>' +
       '</div>';
     document.body.appendChild(el);
+    if (linkedLine) wireLinkedFields(el);
 
     function highlightStars(n) {
       el.querySelectorAll('.edit-star').forEach(function (star) {
@@ -488,6 +633,9 @@
       var newTags   = el.querySelector('.card-edit-tags').value;
       var newShared = el.querySelector('.card-edit-share').checked;
       if (!newTopic) { el.querySelector('.card-edit-title').focus(); return; }
+      var link = readLinkedChange(id);
+      if (link && link.error) { linkedMsg(link.error); return; }
+      if (link && !(await askLinkedRename(id, link))) return;
       try {
         var res  = await fetch('/api/library/' + encodeURIComponent(id), {
           method:  'PUT',
@@ -499,6 +647,13 @@
           var idx = allStudies.findIndex(function (s) { return s.id === id; });
           if (idx !== -1) allStudies[idx] = data.study;
           if (data.kept) keptIds.add(id); else keptIds.delete(id);
+          var linkError = link ? await saveLinked(id, link) : '';
+          if (linkError) {
+            applyFilters();
+            var notLinked = 'The title, tags, rating and sharing were saved. The Linked Studies group was not. ' + linkError;
+            if (editPopupStudyId === id) linkedMsg(notLinked); else showAlert(notLinked);
+            return;
+          }
           closeEditPopup();
           applyFilters();
           showToast(data.kept ? 'Study updated and moved to Admin > Start here.'
@@ -525,9 +680,13 @@
       star.classList.toggle('edit-star-active', parseInt(star.dataset.val) <= editPopupRating);
     });
 
+    if (linkedLine) openLinkedFields(study.id);
+
     // Position: fixed overlay near the card, clamped to the viewport.
+    editPopup.style.maxHeight  = '';
     editPopup.style.visibility = 'hidden';
     editPopup.style.display    = 'block';
+    editPopup.scrollTop        = 0;
     var pw   = editPopup.offsetWidth;
     var ph   = editPopup.offsetHeight;
     var rect = anchorEl.getBoundingClientRect();
@@ -541,6 +700,18 @@
     setTimeout(function () { editPopup.querySelector('.card-edit-title').focus(); }, 40);
   }
 
+  // A phone's keyboard covers part of the screen: keep the popup in what is left of
+  // it, where it scrolls, so Save can be reached. Pinch zoom is left alone.
+  function fitEditPopup() {
+    var vv = window.visualViewport;
+    if (!editPopup || editPopup.style.display === 'none' || !vv || vv.scale > 1.01) return;
+    editPopup.style.maxHeight = Math.max(120, vv.height - 16) + 'px';
+    var low = vv.offsetTop + vv.height - editPopup.offsetHeight - 8;
+    var top = parseFloat(editPopup.style.top) || 0;
+    editPopup.style.top = Math.max(vv.offsetTop + 8, Math.min(top, low)) + 'px';
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitEditPopup);
+
   function closeEditPopup() {
     if (editPopup) editPopup.style.display = 'none';
     editPopupStudyId = null;
@@ -548,14 +719,14 @@
 
   // Dismiss the edit popup on outside click or Esc
   document.addEventListener('mousedown', function (e) {
-    if (editPopup && editPopup.style.display !== 'none' &&
+    if (editPopup && editPopup.style.display !== 'none' && !linkedAsking &&
         !e.target.closest('#cardEditPopup') &&
         !e.target.classList.contains('card-edit-btn')) {
       closeEditPopup();
     }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && editPopup && editPopup.style.display !== 'none') {
+    if (e.key === 'Escape' && editPopup && editPopup.style.display !== 'none' && !linkedAsking) {
       closeEditPopup();
     }
   });
@@ -727,6 +898,7 @@
     }
     // Note the open for the Dashboard's "Currently studying" (best effort).
     fetch('/api/library/' + encodeURIComponent(study.id) + '/opened', { method: 'POST' }).catch(function () {});
+    syncLinkedLine();          // "Linked Studies: <group>", when it has another study
     renderLineageCrumb(study); // breadcrumb above the body (cleared if root/standalone)
     renderBranchesList(study); // children below the body (cleared if none)
     // "View full tree" launcher: shown only when this study belongs to a tree —
@@ -971,6 +1143,7 @@
       if (data.success) {
         allStudies = allStudies.filter(function (s) { return s.id !== id; });
         applyFilters();
+        loadLinked();   // it has left its group
         return true;
       } else {
         showAlert(data.error || 'Could not delete study.');
