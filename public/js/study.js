@@ -810,7 +810,25 @@
   var verseRefEl   = document.getElementById('studyVerseRef');
   var verseCopyEl  = document.getElementById('studyVerseCopyright');
   var verseRotator = document.getElementById('studyVerseRotator');
-  var verseTimer   = null;
+  var verseTimer   = null;   // the one timer: the next step of the verse on screen
+
+  // How long each verse stays, all in milliseconds. Reading time is base + perWord
+  // for each word of the verse (not its reference or credit line), kept between min
+  // and max, and counted from the moment the verse has fully faded in.
+  var VERSE_TIMING = {
+    base:    4000,
+    perWord: 450,
+    min:     10000,
+    max:     45000,
+    fadeOut: 200,   // the old verse fades this long before the new one replaces it
+    fadeIn:  500,   // keep equal to the opacity transition on .study-verse-rotator (styles.css)
+  };
+
+  function verseReadingTime(text) {
+    var words = String(text || '').split(/[\s\u2014]+/).filter(function (w) { return /[a-z0-9]/i.test(w); }).length;
+    return Math.min(VERSE_TIMING.max, Math.max(VERSE_TIMING.min, VERSE_TIMING.base + VERSE_TIMING.perWord * words));
+  }
+
   var lastVerseIdx = -1;
 
   function getVersePool() {
@@ -827,7 +845,7 @@
     var v = versePool[idx];
     // Fade out, swap, fade back in for a gentle transition.
     if (verseRotator) verseRotator.classList.remove('is-visible');
-    setTimeout(function () {
+    verseTimer = setTimeout(function () {
       verseTextEl.textContent = '“' + v.text + '”';
       // Label matches the source actually served (NASB 1995 primary, ASV fallback),
       // with the Lockman notice shown only when NASB text is displayed.
@@ -838,7 +856,8 @@
           ? window.NASB_ATTRIBUTION : '';
       }
       if (verseRotator) verseRotator.classList.add('is-visible');
-    }, 200);
+      verseTimer = setTimeout(paintVerse, VERSE_TIMING.fadeIn + verseReadingTime(v.text));
+    }, VERSE_TIMING.fadeOut);
   }
 
   function startVerseRotation() {
@@ -846,13 +865,11 @@
     if (!versePool.length) return;
     stopVerseRotation();
     lastVerseIdx = -1;
-    paintVerse();
-    // Rotate to a new verse every 9s (within the requested 8–10s window).
-    verseTimer = setInterval(paintVerse, 9000);
+    paintVerse();   // each verse sets the timer for the next
   }
 
   function stopVerseRotation() {
-    if (verseTimer) { clearInterval(verseTimer); verseTimer = null; }
+    if (verseTimer) { clearTimeout(verseTimer); verseTimer = null; }
   }
 
   // ── Guide generation ───────────────────────────────────────────────────────
