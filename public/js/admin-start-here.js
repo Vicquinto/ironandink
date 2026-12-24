@@ -183,7 +183,7 @@
     row.appendChild(button('btn-warm', 'Check again', function () { load(); }));
     row.appendChild(button('btn-warm', 'Release this account', function () {
       window.showConfirm('Release this account from Start here?\n\nThe doctrine choices and any new wordings not yet published are cleared, and another admin could then take charge. ' +
-        'Anything published stays up.', 'Release', function () {
+        'Your start-here studies show in your Library again. Anything published stays up.', 'Release', function () {
         send('release', { confirm: true }, 'Released. No account is in charge of Start here now.');
       });
     }));
@@ -207,6 +207,11 @@
     select.addEventListener('change', function () { send('assign', { studyId: st.id, doctrine: select.value }); });
     label.appendChild(select);
     tools.appendChild(label);
+    var open = el('a', 'sn-link', 'Open study');
+    open.href = '/library?open=' + encodeURIComponent(st.id);
+    open.target = '_blank';
+    open.rel = 'noopener';
+    tools.appendChild(open);
     if (st.check.ok) {
       var read = el('a', 'sn-link', 'Read as members will see it');
       read.href = '/admin/start-here/read/' + encodeURIComponent(st.id);
@@ -214,6 +219,12 @@
       read.rel = 'noopener';
       tools.appendChild(read);
     }
+    tools.appendChild(button('btn-warm', 'Return to Library', function () {
+      window.showConfirm('Return “' + st.title + '” to your Library?\n\nIts start-here tag is removed and it shows in your Library again. ' +
+        'Nothing else in the study changes, and what members see now does not change.', 'Return to Library', function () {
+        send('return', { confirm: true, studyId: st.id }, 'Returned. “' + st.title + '” is in your Library again.');
+      });
+    }));
     box.appendChild(tools);
 
     if (st.check.ok) {

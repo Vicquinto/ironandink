@@ -138,6 +138,7 @@ const admin = [requireAuth, requireAdminApi];
 router.post('/api/admin/start-here/claim',     admin, action(true,  id => startHere.claim(id)));
 router.post('/api/admin/start-here/release',   admin, action(true,  id => startHere.release(id)));
 router.post('/api/admin/start-here/assign',    admin, action(false, (id, b) => startHere.assign(id, b.studyId, b.doctrine)));
+router.post('/api/admin/start-here/return',    admin, action(true,  (id, b) => startHere.returnToLibrary(id, b.studyId)));
 router.post('/api/admin/start-here/reword',    admin, action(false, (id, b) => startHere.reword(id, b.studyId, b.passageId, b.text)));
 router.post('/api/admin/start-here/undo-wording', admin, action(false, (id, b) => startHere.undoRewording(id, b.studyId, b.rewordingId)));
 router.post('/api/admin/start-here/publish',   admin, action(true,  (id, b) => startHere.publish(id, b.revision)));

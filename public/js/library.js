@@ -2,6 +2,10 @@
   'use strict';
 
   var allStudies   = [];
+  // The account in charge of Start here (GET /api/library startHere): its kept
+  // studies stay in allStudies, so they open here, but no list shows them.
+  var startHereInCharge = false;
+  var keptIds           = new Set();
   var allDialogues = [];
   var dialoguesLoaded = false;
   var notesLoaded     = false;
@@ -28,6 +32,8 @@
       var data = await res.json();
       if (!data.success) throw new Error(data.error);
       allStudies = data.studies;
+      startHereInCharge = !!data.startHere;
+      keptIds = new Set(data.startHere ? data.startHere.keptIds : []);
       applyFilters();
       loadStudyBookmarks();
       loadTeacherProgress();
@@ -484,9 +490,11 @@
         if (data.success) {
           var idx = allStudies.findIndex(function (s) { return s.id === id; });
           if (idx !== -1) allStudies[idx] = data.study;
+          if (data.kept) keptIds.add(id); else keptIds.delete(id);
           closeEditPopup();
           applyFilters();
-          showToast(newShared ? 'Study updated and shared to Community.' : 'Study updated.');
+          showToast(data.kept ? 'Study updated and moved to Admin > Start here.'
+            : newShared ? 'Study updated and shared to Community.' : 'Study updated.');
         } else {
           showToast('Error: ' + (data.error || 'Update failed.'), true);
         }
@@ -666,6 +674,8 @@
     if (libSelectBar) libSelectBar.hidden = true;
     var archivedHint = document.getElementById('libArchivedHint');
     if (archivedHint) archivedHint.hidden = true;
+    var startHereNote = document.getElementById('libStartHereNote');
+    if (startHereNote) startHereNote.hidden = true;
     clearLineageRegions(); // wipe any prior study's lineage before repopulating
     libGuideTitle.textContent = study.topic;
     libGuideBadge.textContent = study.translation || 'ASV';
@@ -1156,7 +1166,7 @@
   var libUnarchiveBtn = document.getElementById('libUnarchiveBtn');
   function renderArchivedNote(study) {
     if (!libArchivedNote) return;
-    libArchivedNote.hidden = !(study && study.archived === true);
+    libArchivedNote.hidden = !(study && study.archived === true && !keptIds.has(study.id));
   }
   if (libUnarchiveBtn) {
     libUnarchiveBtn.addEventListener('click', function () {
@@ -1229,6 +1239,11 @@
     var ratingVal = parseInt(document.getElementById('filterRating').value) || 0;
     var statusVal = filterStatusEl ? filterStatusEl.value : '';
 
+    // Kept studies are listed in Admin > Start here, never here.
+    var listed = allStudies.filter(function (s) { return !keptIds.has(s.id); });
+    var startHereNote = document.getElementById('libStartHereNote');
+    if (startHereNote) startHereNote.hidden = !startHereInCharge || readerOpen();
+
     // The view: Archived shows only archived studies; every other choice
     // (All / Studying / Completed) only the ones not archived.
     var viewArchived = statusVal === 'archived';
@@ -1237,8 +1252,8 @@
     if (viewInProgress && selectMode) { selectMode = false; selected.clear(); }
     showingInProgress = viewInProgress;
     var inView = viewInProgress
-      ? allStudies.filter(function (s) { return !!inProgressOf(s.id); })
-      : allStudies.filter(function (s) { return (s.archived === true) === viewArchived; });
+      ? listed.filter(function (s) { return !!inProgressOf(s.id); })
+      : listed.filter(function (s) { return (s.archived === true) === viewArchived; });
 
     var filtered = inView.filter(function (s) {
       var tagOk    = !tagVal    || (s.tags && s.tags.some(function (t) { return t.toLowerCase().includes(tagVal); }));
@@ -1255,6 +1270,7 @@
 
     var emptyMsg = !allStudies.length
       ? 'No studies saved yet. Head to Study to generate your first study.'
+      : !listed.length ? 'No other studies in your Library.'
       : (viewInProgress && !inView.length) ? (teacherProgressLoaded ? 'No Teacher sessions in progress.' : 'Loading\u2026')
       : (viewArchived && !inView.length) ? 'Nothing archived yet.'
       : (!viewArchived && !inView.length) ? 'Every study is archived. Choose \u201cArchived\u201d to see them.'
@@ -1271,7 +1287,7 @@
     if (hint) {
       var more = 0;
       if (!viewArchived && !viewInProgress && tagVal) {   // In progress already includes archived
-        more = allStudies.filter(function (s) {
+        more = listed.filter(function (s) {
           if (s.archived !== true) return false;
           var tagOk    = s.tags && s.tags.some(function (t) { return t.toLowerCase().includes(tagVal); });
           var ratingOk = !ratingVal || (s.rating >= ratingVal);

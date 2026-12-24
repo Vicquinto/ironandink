@@ -201,7 +201,7 @@ router.get('/scripture', requireAuth, async (req, res) => {
     tour: 'scripture',
     title:         'Scripture',
     content,
-    scripts:       `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/scripture.js?v=11"></script><script src="/js/scripture-notes.js?v=7"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/scripture-audio.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=97"></script>`,
+    scripts:       `<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/scripture.js?v=11"></script><script src="/js/scripture-notes.js?v=7"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/scripture-audio.js?v=4"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=98"></script>`,
   }));
 });
 

@@ -18,6 +18,7 @@ const { takeGeneratedMap, deriveMap } = require('../lib/study-map');
 const geo = require('../lib/geo');
 const original = require('../lib/original');
 const { TYPE_KEYS } = require('../lib/study-types');
+const startHere = require('../lib/start-here');
 const { isReadingLevel } = require('../lib/reading-level');
 const { memberStudyLevel, memberReadingLevel, sessionSettings } = require('../lib/member-levels');
 const { generateCompleteStudy, IncompleteStudyError, ANSWER_CONTINUE_INSTRUCTION } = require('../lib/study-complete');
@@ -65,6 +66,12 @@ const archiveLimiter = rateLimit({
 });
 const ARCHIVE_BULK_MAX = 200;
 
+// { kept: true } when this study now lives in Admin > Start here, else nothing.
+function keptFlag(study) {
+  const view = startHere.libraryView(study.userId, [study]);
+  return view && view.keptIds.length ? { kept: true } : {};
+}
+
 // ─── GET /library ─────────────────────────────────────────────────────────────
 router.get('/library', requireAuth, (req, res) => {
   const content = `
@@ -106,6 +113,7 @@ router.get('/library', requireAuth, (req, res) => {
         <button type="button" id="libSelectAll" class="lib-select-link">Select all</button>
         <button type="button" id="libSelectCancel" class="lib-select-link">Cancel</button>
       </div>
+      <p id="libStartHereNote" class="start-here-line" hidden>Your Start here studies are kept in Admin &gt; Start here.</p>
       <div id="studyCardsGrid" class="study-cards-grid">
         <p class="library-loading-msg">Loading&#8230;</p>
       </div>
@@ -199,15 +207,18 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=97"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=11"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=98"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
 // ─── GET /api/library ─────────────────────────────────────────────────────────
+// Every study of the member's own. The account in charge of Start here also gets
+// startHere.keptIds: the ones the Library's lists leave out (they still open here).
 router.get('/api/library', requireAuth, (req, res) => {
   const studies = readStudies().filter(s => s.userId === req.session.userId);
   studies.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
-  res.json({ success: true, studies });
+  const view = startHere.libraryView(req.session.userId, studies);
+  res.json({ success: true, studies, ...(view ? { startHere: view } : {}) });
 });
 
 // ─── POST /api/library/save ──────────────────────────────────────────────────
@@ -296,7 +307,7 @@ router.post('/api/library/save', requireAuth, (req, res) => {
   studies.push(study);
   writeStudies(studies);
 
-  res.json({ success: true, study });
+  res.json({ success: true, study, ...keptFlag(study) });
 });
 
 // ─── PUT /api/library/:id ────────────────────────────────────────────────────
@@ -325,7 +336,7 @@ router.put('/api/library/:id', requireAuth, (req, res) => {
     studies[idx].shared = nextShared;
   }
   writeStudies(studies);
-  res.json({ success: true, study: studies[idx] });
+  res.json({ success: true, study: studies[idx], ...keptFlag(studies[idx]) });
 });
 
 // ─── PUT /api/library/:id/completion ──────────────────────────────────────────
@@ -470,6 +481,16 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
   const mine    = s => s.id === studyId && s.userId === userId;
   if (!readStudies().some(mine)) return res.status(404).json({ success: false, error: 'Study not found.' });
 
+  // A study kept in Start here is never deleted. Asked again after each wait below,
+  // since it may have been tagged meanwhile.
+  const refusedAsKept = () => {
+    const study   = readStudies().find(mine);
+    const refusal = study && startHere.deleteRefusal(study);
+    if (refusal) res.status(refusal.status).json({ success: false, error: refusal.message });
+    return !!refusal;
+  };
+  if (refusedAsKept()) return;
+
   // The owner's own Study Notes, kept lessons and Teacher sessions go with the study,
   // and go first, with every share of those Study Notes: if any of those stores
   // can't be read, nothing at all is deleted, rather than leaving orphans. Other
@@ -481,6 +502,7 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
   }
   try {
     await waitForAll(userId, studyId);
+    if (refusedAsKept()) return;
     await deleteStudyNotes(userId, studyId);
     await deleteKeptLessons(userId, studyId);
     await deleteSessions(userId, studyId);
@@ -490,6 +512,7 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
     return res.status(500).json({ success: false, error: 'The study was not deleted: its Study Notes or Teacher sessions could not all be removed. Please try again.' });
   }
 
+  if (refusedAsKept()) return;
   const studies = readStudies();
   const idx = studies.findIndex(mine);
   if (idx === -1) return res.status(404).json({ success: false, error: 'Study not found.' });

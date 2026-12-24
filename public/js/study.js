@@ -1093,7 +1093,8 @@
         currentGuide = null;
         topicInput.value = '';
         showState('browser');
-        showToast(body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.');
+        showToast(data.kept ? 'Saved. This study is kept in Admin > Start here.'
+          : body.shared ? 'Saved to Library and shared to Community.' : 'Saved to Library.');
       } else {
         showToast('Error: ' + (data.error || 'Save failed.'), true);
       }
