@@ -118,17 +118,27 @@
     });
   }
 
+  // Which marks still fit the study's text, and which don't: { blocks, placed, lost }.
+  function place(state) {
+    var out = { blocks: [], placed: [], lost: [] }, prints = {};
+    if (!state.marks.length) return out;
+    out.blocks = blocksOf(state.container);
+    state.marks.forEach(function (m) {
+      var b = out.blocks[m.block];
+      if (b && !(m.block in prints)) prints[m.block] = b.text ? fingerprint(b.text) : null;
+      (!b || prints[m.block] !== m.print || m.end > b.text.length ? out.lost : out.placed).push(m);
+    });
+    return out;
+  }
+
+  // My highlights (my-highlights.js) lists the marks, and listens for this.
+  function changed() { document.dispatchEvent(new CustomEvent('ironink:marks')); }
+
   function draw(state) {
     clearDrawn(state.container);
-    var lost = [];
-    if (state.marks.length) {
-      var blocks = blocksOf(state.container), byBlock = {}, prints = {};
-      state.marks.forEach(function (m) {
-        var b = blocks[m.block];
-        if (b && !(m.block in prints)) prints[m.block] = b.text ? fingerprint(b.text) : null;
-        if (!b || prints[m.block] !== m.print || m.end > b.text.length) { lost.push(m); return; }
-        (byBlock[m.block] = byBlock[m.block] || []).push(m);
-      });
+    var now = place(state), lost = now.lost, blocks = now.blocks, byBlock = {};
+    if (now.placed.length) {
+      now.placed.forEach(function (m) { (byBlock[m.block] = byBlock[m.block] || []).push(m); });
       Object.keys(byBlock).forEach(function (k) { drawBlock(blocks[k], byBlock[k]); });
     }
     if (lost.length) {
@@ -180,6 +190,7 @@
     state.available = true;
     state.marks = marks;
     draw(state);
+    changed();
   }
 
   function url(state) { return '/api/study-marks/' + encodeURIComponent(state.id); }
@@ -197,6 +208,7 @@
         if (state !== current || asked < state.shown) return;
         state.available = false;
         notice(state, UNAVAILABLE);
+        changed();
       });
   }
 
@@ -228,6 +240,7 @@
   function capture(range) {
     var state = current;
     if (!state || !range || range.collapsed || !range.intersectsNode(state.container)) return null;
+    if (inHighlights(range.startContainer) || inHighlights(range.endContainer)) return null;
     if (!global.__notepad || !global.__notepad.buildCleanText) return null;
     if (state.available === false) { load(state); return null; }   // perhaps it is back
     var ranges = [];
@@ -249,6 +262,12 @@
       }
     });
     return ranges.length ? { state: state, ranges: ranges } : null;
+  }
+
+  // Words in the My highlights panel are a copy of the study's, not the study.
+  function inHighlights(node) {
+    var at = node && (node.nodeType === 3 ? node.parentNode : node);
+    return !!(at && at.closest && at.closest('.my-highlights'));
   }
 
   // Every selected word already has this mark.
@@ -382,7 +401,18 @@
     else if (!current || current.container !== container || current.id !== studyId) attach(container, studyId);
   }
 
+  // For My highlights, which shows the marks of the study open here and no other.
+  function opened(container, studyId) {
+    return current && current.container === container && current.id === studyId ? current : null;
+  }
+
   global.IronInkStudyMarks = {
+    blocks: blocksOf,
+    // { placed, lost }, or null when that study isn't the one open.
+    placed: function (container, studyId) { var s = opened(container, studyId); return s && place(s); },
+    // true, false, or null while they are still loading.
+    available: function (container, studyId) { var s = opened(container, studyId); return s ? s.available : null; },
+    inHighlights: inHighlights,
     attach: attach,
     detach: detach,
     setId: setId,

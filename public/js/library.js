@@ -739,6 +739,10 @@
     libGuideArea.style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
+    // My highlights, above the study and closed (my-highlights.js, where the page
+    // has it). Before the notes and marks below, whose answers it listens for.
+    if (window.IronInkMyHighlights) window.IronInkMyHighlights.attach(libGuideBody, study.id);
+
     // Notepad: bind this study so the panel + tooltip target the right notepad,
     // inject display-only markers onto anchored text (never mutates study.content),
     // and expose a re-render hook the notepad calls after add/delete.
@@ -769,6 +773,7 @@
     window.__notepadRerenderMarkers = null;
     if (window.__notepad) window.__notepad.clearStudy();
     if (window.IronInkStudyMarks) window.IronInkStudyMarks.detach();
+    if (window.IronInkMyHighlights) window.IronInkMyHighlights.detach();
   }
 
   var libBackBtn = document.getElementById('libBackBtn');
@@ -2246,6 +2251,11 @@
     var sel = window.getSelection();
     if (!sel) return;
 
+    // My highlights shows the study's words again; they are not the study. Nothing
+    // that starts, ends or is let go there is a highlight (study-marks.js).
+    var inMine = window.IronInkStudyMarks && window.IronInkStudyMarks.inHighlights;
+    if (inMine && (inMine(e.target) || inMine(sel.anchorNode) || inMine(sel.focusNode))) return;
+
     // Single-click on <em>/<i>: italic foreign-language terms (Greek, Hebrew, Latin
     // transliterations) are naturally clicked rather than drag-selected. A single click
     // produces a collapsed selection that would otherwise exit silently — detect the
@@ -3541,6 +3551,12 @@
       return ref;
     } catch (e) { return null; }
   }
+
+  // For My highlights: the reference of the Bible quotation a range is in, or null.
+  window.IronInkQuotationRef = function (range) {
+    var ref = quotationRefAt(range.startContainer, range);
+    return ref ? origRefLabel(ref) : null;
+  };
 
   function origRefLabel(r) {
     return r.book + ' ' + r.chapter + ':' + r.verseStart + (r.verseEnd > r.verseStart ? '-' + r.verseEnd : '');

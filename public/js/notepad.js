@@ -580,7 +580,7 @@
       .then(function (data) {
         if (data.success) {
           var n = notesCache.find(function (x) { return x.id === noteId; });
-          if (n) n.content = content;
+          if (n) { n.content = content; notesChanged(curStudyId, notesCache); }
           editingId = null;
           renderNotesList();
         }
@@ -660,18 +660,31 @@
     });
   }
 
+  var notesAsked = 0, notesTold = 0;
+  // My highlights (my-highlights.js) lists the notes, and listens for this. notes:
+  // null when they could not be read.
+  function notesChanged(studyId, notes) {
+    document.dispatchEvent(new CustomEvent('ironink:notes', { detail: { studyId: studyId, notes: notes } }));
+  }
+
   // ── Display-only markers in the study reader ────────────────────────────────
   // Injects superscript markers into an already-rendered container by matching
   // each anchored note's quote text. Never touches stored study content. If a
   // quote can't be found, no marker is rendered (the note still lists normally).
   function injectMarkers(container, studyId) {
     if (!container || !studyId) return;
+    var asked = ++notesAsked;
+    function tell(notes) {   // answers can arrive out of order: only a newer one is told
+      if (asked < notesTold) return;
+      notesTold = asked;
+      notesChanged(studyId, notes);
+    }
     // Always clear any prior markers first so re-injection can't duplicate.
     removeMarkers(container);
     fetch('/api/notepad/' + encodeURIComponent(studyId))
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        if (!data.success) return;
+        if (!data.success) { tell(null); return; }
         if (studyId === curStudyId) notesCache = data.notepad.notes || [];
         var anchored = (data.notepad.notes || []).filter(function (n) {
           return n.marker != null && n.quote;
@@ -684,8 +697,9 @@
             repair: function (found) { repairOccurrence(studyId, note, found); },
           });
         });
+        tell(data.notepad.notes || []);
       })
-      .catch(function () {});
+      .catch(function () { tell(null); });
   }
 
   // Quietly store the corrected position of a note that the redraw had to
@@ -876,13 +890,9 @@
     return -1;
   }
 
-  // className: 'notepad-marker' (default, study notes — opens the notepad on
-  // click) or 'scripture-note-marker' (Scripture chapter notes). opts.looseSpace:
-  // if the exact quote isn't found, retry ignoring whitespace (Scripture chapter
-  // notes only; study notes keep exact matching). opts.anyCase: if that finds
-  // nothing either, retry ignoring capitals. opts.foldNames: see above. Returns the
-  // marker element, or null when the quote could not be matched.
-  function placeMarker(container, note, className, opts) {
+  // Where a note's words are in the clean text: { start, end, repairedTo, map }, or
+  // null when they can't be found. For placeMarker, which has the opts.
+  function findNote(container, note, opts) {
     var quote = String(note.quote || '').trim();
     if (!quote) return null;
 
@@ -927,9 +937,32 @@
     // Occurrence genuinely not found → render NO marker rather than a wrong one.
     if (end === -1) return null;
 
+    // Where the words begin: the same count of characters back from the end, or of
+    // letters when the match ignored whitespace.
+    var start = end - quote.length;
+    if (text.slice(Math.max(0, start), end) !== quote) {
+      var left = quote.replace(/\s+/g, '').length;
+      for (start = end; start > 0 && left > 0; start--) if (!/\s/.test(text.charAt(start - 1))) left--;
+    }
+    return { start: start, end: end, repairedTo: repairedTo, map: built.map };
+  }
+
+  // The same, for a study note, as injectMarkers looks for it; changes nothing.
+  function locateNote(container, note) { return findNote(container, note, { repair: function () {} }); }
+
+  // className: 'notepad-marker' (default, study notes — opens the notepad on
+  // click) or 'scripture-note-marker' (Scripture chapter notes). opts.looseSpace:
+  // if the exact quote isn't found, retry ignoring whitespace (Scripture chapter
+  // notes only; study notes keep exact matching). opts.anyCase: if that finds
+  // nothing either, retry ignoring capitals. opts.foldNames: see above. Returns the
+  // marker element, or null when the quote could not be matched.
+  function placeMarker(container, note, className, opts) {
+    var found = findNote(container, note, opts);
+    if (!found) return null;
+
     // Anchor at the end of the matched phrase. The phrase may span several text
     // nodes; locateOffset resolves the node holding its final character.
-    var pos = locateOffset(built.map, end);
+    var pos = locateOffset(found.map, found.end);
     if (!pos || !pos.node.parentNode) return null; // unmappable → no marker, never a wrong one
 
     var parent = pos.node.parentNode;
@@ -946,7 +979,7 @@
     sup.title = 'Note ' + note.marker;
     sup.textContent = note.marker;
     parent.insertBefore(sup, after); // `after` null → appended at end of parent
-    if (repairedTo !== null) opts.repair(repairedTo);
+    if (found.repairedTo !== null) opts.repair(found.repairedTo);
     return sup;
   }
 
@@ -1059,6 +1092,7 @@
     // also used by the Library All Notes overview. Opening is handled here.
     noteMapHtml:       noteMapHtml,
     placeMarker:       placeMarker,
+    locateNote:        locateNote,
     fillSectionSelect: fillSectionSelect,
     selectedSection:   selectedSection,
     sectionNow:        sectionNow,
