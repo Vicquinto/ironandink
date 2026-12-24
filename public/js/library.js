@@ -754,6 +754,8 @@
     }
     // The member's own highlights, bold and underline (study-marks.js).
     if (window.IronInkStudyMarks) window.IronInkStudyMarks.attach(libGuideBody, study.id);
+    // Main points, above the study and closed (main-points.js, where the page has it).
+    if (window.IronInkMainPoints) window.IronInkMainPoints.attach(study, libGuideBody);
   }
 
   function backToLibrary() {
@@ -769,6 +771,7 @@
     window.__notepadRerenderMarkers = null;
     if (window.__notepad) window.__notepad.clearStudy();
     if (window.IronInkStudyMarks) window.IronInkStudyMarks.detach();
+    if (window.IronInkMainPoints) window.IronInkMainPoints.detach();
   }
 
   var libBackBtn = document.getElementById('libBackBtn');
@@ -2245,6 +2248,12 @@
 
     var sel = window.getSelection();
     if (!sel) return;
+    // Main points are not the study's own words: a selection that starts, ends or
+    // is let go in them is not a highlight of the study.
+    if ([e.target, sel.anchorNode, sel.focusNode].some(function (n) {
+      var at = n && (n.nodeType === 3 ? n.parentNode : n);
+      return !!(at && at.closest && at.closest('.main-points'));
+    })) return;
 
     // Single-click on <em>/<i>: italic foreign-language terms (Greek, Hebrew, Latin
     // transliterations) are naturally clicked rather than drag-selected. A single click

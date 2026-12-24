@@ -9,6 +9,8 @@ const { requireAuth, renderLayout } = require('./layout');
 const notepadRoutes = require('./notepad');
 const { deleteBookmarksForStudy } = require('./study-bookmarks');
 const { deleteMarksForStudy } = require('./study-marks');
+const { mayUse: mayUseMainPoints } = require('./main-points');
+const { deleteMainPoints } = require('../lib/main-points');
 const { sessionsStore, keptStore, deleteKeptLessons, deleteSessions } = require('../lib/teacher-store');
 const { notesStore, deleteStudyNotes } = require('../lib/study-notes');
 const { sharesStore, deleteSharesForStudy } = require('../lib/study-shares');
@@ -74,6 +76,8 @@ function keptFlag(study) {
 
 // ─── GET /library ─────────────────────────────────────────────────────────────
 router.get('/library', requireAuth, (req, res) => {
+  // Main points: left out of the page for members who may not use it.
+  const mainPoints = mayUseMainPoints(req);
   const content = `
     <div class="page-header">
       <h2 class="page-title">Library</h2>
@@ -127,6 +131,7 @@ router.get('/library', requireAuth, (req, res) => {
           <span class="guide-reading-level-slot" id="libGuideReadingLevel"></span>
           <span class="guide-length-slot" id="libGuideLength"></span>
         </div>
+        ${mainPoints ? '<div id="libMainPoints"></div>' : ''}
         <div id="libArchivedNote" class="lib-archived-note" hidden>
           <span class="lib-archived-label">Archived</span>
           <button type="button" id="libUnarchiveBtn" class="lib-archived-unarchive">Unarchive</button>
@@ -207,7 +212,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script><script src="/js/library.js?v=101"></script><script src="/js/shared-with-me.js?v=1"></script>',
+    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=3"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=1"></script>' + (mainPoints ? '<script src="/js/main-points.js?v=1"></script>' : '') + '<script src="/js/library.js?v=102"></script><script src="/js/shared-with-me.js?v=1"></script>',
   }));
 });
 
@@ -536,6 +541,9 @@ router.delete('/api/library/:id', requireAuth, async (req, res) => {
   // …and the owner's highlights, bold and underline in it.
   deleteMarksForStudy(req.params.id)
     .catch(err => console.error('Marks cascade delete failed:', err.message));
+  // …and its main points.
+  deleteMainPoints(req.session.userId, req.params.id)
+    .catch(err => console.error('Main points cascade delete failed:', err.message));
 
   res.json({ success: true });
 });

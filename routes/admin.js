@@ -939,6 +939,7 @@ const USAGE_TYPES = [
 const TYPE_LABEL = {
   login: 'Login', study_generated: 'Study Generated', dialogue_started: 'Dialogue Started',
   article_written: 'Article Written', room_joined: 'Room Joined', devotional_read: 'Devotional Read',
+  main_points: 'Main Points (AI)',
 };
 
 // Events are stored in UTC ISO (correct). The admin, however, thinks and picks
@@ -995,6 +996,9 @@ function metaText(ev, rooms) {
   const m = (ev && ev.meta) || {};
   if (ev.type === 'study_generated') {
     return [m.topic, m.studyType ? '(' + m.studyType + ')' : ''].filter(Boolean).join(' ');
+  }
+  if (ev.type === 'main_points') {
+    return [m.topic, m.result ? '(' + m.result + ')' : ''].filter(Boolean).join(' ');
   }
   if (ev.type === 'room_joined') {
     // By room name: a private room's number is never shown in Admin. Older
