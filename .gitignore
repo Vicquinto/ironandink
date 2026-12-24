@@ -56,7 +56,7 @@ data/*.backup-verse-numbers-*.json
 data/study_bookmarks.json
 # Study marks: highlights, bold, underline (routes/study-marks.js)
 data/study_marks.json
-# Main points of members' studies (lib/main-points.js)
+# Main points of members' studies: removed from the app, but the file may still be on the server
 data/main_points.json
 sessions/
 .claude/launch.json
