@@ -1860,7 +1860,11 @@ body {
   transition: opacity 0.25s, transform 0.25s;
   z-index: 2000;
   pointer-events: none;
-  white-space: nowrap;
+  /* One line where it fits; a long one (a group's name) wraps inside a phone's screen. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .toast-msg.visible {
   opacity: 1;
@@ -9093,6 +9097,7 @@ a.teacher-review-outside { font-style: italic; text-decoration: underline; }
   font-style: italic;
   color: var(--warm-brown);
 }
+.plan-link-line { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }   /* the panel's normal text */
 .plan-build-option {
   display: flex;
   flex-direction: column;
@@ -10789,6 +10794,7 @@ a.lang-course-card:hover { border-color: var(--accent); background: rgba(160,132
 .card-edit-linked-msg[hidden], .lib-linked-line[hidden] { display: none; }
 .lib-linked-line { margin: 8px 0 4px; color: var(--warm-brown); font-size: 0.92rem; line-height: 1.7; overflow-wrap: anywhere; }
 .lib-linked-line a { color: var(--accent); }
+#smViewLinked .sm-area-title { overflow-wrap: anywhere; }
 .sm-entry-num { color: var(--warm-brown); font-size: 0.92rem; }
 .sm-entry--numbered { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; }
 .sm-entry--numbered .sm-entry-num { flex: 0 0 1.7em; }

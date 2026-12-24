@@ -235,8 +235,11 @@
       var cur = currentPlan();
       if (!cur || !cur.list || !cur.name) return;
       var p = document.createElement('p');
-      p.className = 'plan-build-list-label plan-link-line';
-      p.textContent = 'These studies will be linked as: ' + cur.name;
+      p.className = 'plan-link-line';
+      p.appendChild(document.createTextNode('These studies will be linked as: '));
+      var strong = document.createElement('strong');
+      strong.textContent = cur.name;
+      p.appendChild(strong);
       cur.list.insertBefore(p, cur.list.querySelector('.plan-build-row'));
     }
 

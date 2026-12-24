@@ -18,6 +18,11 @@
 
 const WHATS_NEW = [
   {
+    date:  'December 24, 2026',
+    title: 'Linked Studies',
+    body:  `Keep studies that belong together in one group, in order. Plan a Study now links the studies it suggests, or you can link your own with the pencil in your Library. Find them on the Study Map.`
+  },
+  {
     date:  'December 23, 2026',
     title: 'New tours and a fuller Help guide',
     body:  `The short tours on the main pages have been rewritten to match Iron & Ink as it is today. Press Show me around at the top of a page to take its tour whenever you like. The Help guide has been brought up to date too.`

@@ -1,6 +1,6 @@
 const express   = require('express');
 const rateLimit = require('express-rate-limit');
-const { requireAuth, getIsAdmin } = require('./layout');
+const { requireAuth } = require('./layout');
 const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink, checkPlan, savePlan, previewPlan, plannedName } = require('../lib/linked-studies');
 
 // Linked Studies (lib/linked-studies.js): read and changed from the Library's Edit
@@ -9,9 +9,10 @@ const { NAME_MAX, cleanName, ownStudyIds, groupsFor, setLink, checkPlan, savePla
 
 const router = express.Router();
 
-// Who has Linked Studies: admins, while it is on trial. The one place this is
-// decided; the Library, the Study Map, Plan a Study and the routes below all ask here.
-function mayUseLinkedStudies(req) { return getIsAdmin(req); }
+// Who has Linked Studies: every signed-in member, as with the Library. The one place
+// this is decided; the Library, the Study Map, Plan a Study and the routes below all
+// ask here. What each may reach is their own only (userId, lib/linked-studies.js).
+function mayUseLinkedStudies(req) { return !!(req.session && req.session.userId); }
 
 function gate(req, res, next) {
   if (!mayUseLinkedStudies(req)) return res.status(404).json({ success: false, error: 'Not found.' });
