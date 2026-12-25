@@ -8595,6 +8595,9 @@ body.tour-room::after { content: ''; display: block; height: 70vh; }
 .ss-copy-note { margin: 10px 0 0; }
 .lib-shared-by { margin: -4px 0 8px; font-size: 0.92rem; font-style: italic; color: var(--warm-brown); overflow-wrap: anywhere; }
 .lib-shared-by[hidden] { display: none; }
+.private-copy-note { font-size: 0.92rem; font-style: italic; color: var(--warm-brown); overflow-wrap: anywhere; }
+.private-copy-note[hidden] { display: none; }
+.guide-font-toolbar .private-copy-note { flex-basis: 100%; text-align: right; }
 .study-card-shared-by { max-width: 100%; font-size: 0.78rem; font-style: italic; color: var(--warm-brown); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media print { .sn-read-study, #sharedCopySlot { display: none !important; } }
 .sn-banner { margin: 0 0 16px; padding: 10px 14px; background: rgba(160,132,92,0.1); border: 1px solid rgba(160,132,92,0.35); border-radius: 5px; color: var(--text); }

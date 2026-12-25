@@ -18,6 +18,11 @@
 
 const WHATS_NEW = [
   {
+    date:  'December 25, 2026',
+    title: 'Share a study with a member',
+    body:  `Open a study and choose Share with a member. They can read it, and save their own copy to study with the Teacher and take notes.`
+  },
+  {
     date:  'December 24, 2026',
     title: 'Linked Studies',
     body:  `Keep studies that belong together in one group, in order. Plan a Study now links the studies it suggests, or you can link your own with the pencil in your Library. Find them on the Study Map.`

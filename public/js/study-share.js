@@ -238,7 +238,7 @@
       get = ticks(box, null, function () { changed(); });
       prev = previewLink(function () { return get(); });
       box.appendChild(prev);
-      box.appendChild(el('p', 'ss-text ss-copy-note', 'They can save their own copy of the study, and will keep it if you stop sharing.'));
+      box.appendChild(el('p', 'ss-text ss-copy-note', 'They can save their own copy of the study and keep it if you stop sharing. They can’t share it with anyone else.'));
       var status = statusLine(box);
       var row = el('div', 'ss-actions');
       go = button('Share', 'btn-primary ss-primary', function () {
@@ -378,10 +378,13 @@
   // ── The Study Notes page ─────────────────────────────────────────────────
   var BOOT = window.STUDY_NOTES_BOOT || {};
   if (BOOT.readOnly || !BOOT.canShare) return;
-  shareBtn = document.getElementById('snShareBtn');
   line = document.getElementById('snShares');
-  if (!shareBtn || !line) return;
+  if (!line) return;
+  // No button on a copy of a study shared with them privately; the line still shows
+  // anyone it was shared with before, so that can be stopped.
+  var pageBtn = document.getElementById('snShareBtn');
+  shareBtn = pageBtn || line;
   cur = { id: BOOT.studyId, shares: Array.isArray(BOOT.shares) ? BOOT.shares : null, counts: BOOT.shareCounts || null };
-  shareBtn.addEventListener('click', function () { openPick(); });
+  if (pageBtn) pageBtn.addEventListener('click', function () { openPick(); });
   drawLine();
 })();

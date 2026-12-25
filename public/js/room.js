@@ -230,10 +230,13 @@
         libraryPanel.innerHTML =
           '<p style="font-size:0.85rem;color:#5C1A28;font-weight:600;margin:0 0 0.75rem;">Select a study to load into the room</p>' +
           studies.map(function (s) {
+            // A copy of a study shared privately can't be loaded: the reason instead.
+            var why  = window.privateCopyText(s);
             var date = new Date(s.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-            return '<div class="room-lib-card" data-id="' + escHtml(s.id) + '" style="background:#fff;border:1px solid #c4a882;border-radius:8px;padding:0.75rem 1rem;margin-bottom:0.5rem;cursor:pointer;">' +
+            return '<div class="' + (why ? 'room-lib-private' : 'room-lib-card') + '" data-id="' + escHtml(s.id) + '" style="background:#fff;border:1px solid #c4a882;border-radius:8px;padding:0.75rem 1rem;margin-bottom:0.5rem;' + (why ? '' : 'cursor:pointer;') + '">' +
               '<span style="font-weight:600;font-size:1rem;color:#3a2a1a;display:block;margin-bottom:0.25rem;">' + escHtml(s.topic) + '</span>' +
               '<span style="font-size:0.8rem;color:#6B4226;">' + date + '</span>' +
+              (why ? '<p class="private-copy-note">' + escHtml(why) + '</p>' : '') +
             '</div>';
           }).join('');
 

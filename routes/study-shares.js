@@ -7,7 +7,7 @@ const teacher = require('./teacher');
 const notesPage = require('./study-notes');
 const shares = require('../lib/study-shares');
 const messages = require('./messages');
-const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, copyOf, saveCopy, shareUrl, studyUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
+const { sharesStore, cleanParts, isActive, takeNewShare, shareForRecipient, copyOf, saveCopy, privateCopyText, shareUrl, studyUrl, ownerShares, readUsers, readStudies, PARTS, PER_STUDY } = shares;
 
 // ─── A study shared with a member ─────────────────────────────────────────────
 // Owner: share one of THEIR OWN studies with another member, with whichever parts
@@ -212,6 +212,7 @@ router.post('/api/study-shares/:studyId', requireAuth, gate, writeLimiter, async
   if (!parts) return res.status(400).json({ success: false, error: 'Choose what to share.' });
   const study = ownStudy(ownerId, studyId);
   if (!study) return res.status(404).json({ success: false, error: 'Only your own studies can be shared.' });
+  if (study.sharedCopy) return res.status(403).json({ success: false, error: privateCopyText(study) });
   if (typeof b.recipientId !== 'string' || !b.recipientId) return res.status(400).json({ success: false, error: 'Choose a member to share with.' });
   if (b.recipientId === ownerId) return res.status(400).json({ success: false, error: 'You can’t share with yourself.' });
   let users;
@@ -587,7 +588,7 @@ router.get('/study-notes/shared/:shareId/study', requireAuth, (req, res) => {
       </div>
       <div id="sharedStudyBody" class="reading-body shared-study-body"></div>
     </div>`,
-    scripts: `<script src="/js/study-badges.js?v=8"></script>
+    scripts: `<script src="/js/study-badges.js?v=9"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/opposing-views.js?v=3"></script>
 <script>window.SHARED_STUDY_BOOT = ${inlineJson({ shareId: share.id, copyId: copyId(req.session.userId, study), content: study.content || '', studyType: study.studyType || null, readingLevel: study.readingLevel || null })};</script>

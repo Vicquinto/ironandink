@@ -117,4 +117,13 @@
     return t ? '<span class="study-length">' + t + '</span>' : '';
   };
 
+  // A member's own copy of a study another member shared with them privately
+  // (sharedCopy, lib/study-shares.js) can't be shared further. The line shown where
+  // sharing would be, and the server's answer; '' for every other study.
+  global.privateCopyText = function privateCopyText(study) {
+    if (!study || !study.sharedCopy) return '';
+    var by = String(study.sharedCopy.by || '').trim() || 'Another member';
+    return by + ' shared this study with you privately, so it can\u2019t be shared further.';
+  };
+
 }(typeof window !== 'undefined' ? window : module.exports));

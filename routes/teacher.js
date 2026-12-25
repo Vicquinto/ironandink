@@ -637,11 +637,11 @@ router.get('/teacher/:studyId', requireAuth, (req, res) => {
     tour: kind === 'lesson' ? 'teacher' : null,
     title: 'Study with a Teacher',
     content,
-    scripts: `<script src="/js/study-badges.js?v=8"></script>
+    scripts: `<script src="/js/study-badges.js?v=9"></script>
 <script src="/js/render-markdown.js?v=2"></script>
 <script src="/js/teacher-entry.js?v=12"></script>
 <script src="/js/teacher-points.js?v=1"></script>
-<script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=110"></script>
+<script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=111"></script>
 <script>window.TEACHER_BOOT = ${inlineJson(boot)};</script>
 <script src="/js/teacher.js?v=22"></script>`,
   }));

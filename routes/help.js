@@ -192,7 +192,7 @@ router.get('/help', requireAuth, (req, res) => {
         <hr class="copy-rule">
 
         <div class="copy-section-heading">Sharing Study Notes</div>
-        <p class="copy-body">You can share your Study Notes for one of your own studies with another Iron &amp; Ink member, such as your husband or wife or a study partner. They can read and print what you share, and read the study itself. They can&#39;t change anything of yours, and they can&#39;t see anything you haven&#39;t shared. They can save their own copy of the study, without your notes, and it is then theirs to use like any study they made.</p>
+        <p class="copy-body">You can share your Study Notes for one of your own studies with another Iron &amp; Ink member, such as your husband or wife or a study partner. They can read and print what you share, and read the study itself. They can&#39;t change anything of yours, and they can&#39;t see anything you haven&#39;t shared. They can save their own copy of the study, without your notes, to study with the Teacher and take notes. They can&#39;t share that copy with anyone else.</p>
         <ul class="welcome-feature-list" style="margin-top:16px;">
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Sharing</span>
@@ -212,11 +212,11 @@ router.get('/help', requireAuth, (req, res) => {
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Studies shared with you</span>
-            <span class="welcome-feature-desc">Open them from <strong>Shared with me</strong> in your Library. A shared study is read only. <strong>Save to my Library</strong> makes your own copy, so you can use the Teacher and add your own notes and highlights. Nothing you do to your copy changes the original, and it stays yours if the other member stops sharing. Once you have one, the button reads <strong>Open my copy</strong>. <strong>Remove from my list</strong> takes one off your list; the member who shared it can still stop sharing it.</span>
+            <span class="welcome-feature-desc">Open them from <strong>Shared with me</strong> in your Library. A shared study is read only. <strong>Save to my Library</strong> makes your own copy, so you can use the Teacher and add your own notes and highlights. Nothing you do to your copy changes the original, and it stays yours if the other member stops sharing. Once you have one, the button reads <strong>Open my copy</strong>. Because the study was shared with you privately, your copy can&#39;t be shared with another member, posted to Community or loaded into a Live Room. <strong>Remove from my list</strong> takes one off your list; the member who shared it can still stop sharing it.</span>
           </li>
           <li class="welcome-feature-item">
             <span class="welcome-feature-name">Limits</span>
-            <span class="welcome-feature-desc">Only studies in your own Library can be shared, with up to 10 members per study and 20 new shares a day.</span>
+            <span class="welcome-feature-desc">You can share any study in your Library except a copy of one that was shared with you privately, with up to 10 members per study and 20 new shares a day.</span>
           </li>
         </ul>
 

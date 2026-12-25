@@ -13,7 +13,7 @@ const { mayUseLinkedStudies } = require('./linked-studies');
 const linkedStudies = require('../lib/linked-studies');
 const { sessionsStore, keptStore, deleteKeptLessons, deleteSessions } = require('../lib/teacher-store');
 const { notesStore, deleteStudyNotes } = require('../lib/study-notes');
-const { sharesStore, deleteSharesForStudy } = require('../lib/study-shares');
+const { sharesStore, deleteSharesForStudy, privateCopyText, privateCopyWithText } = require('../lib/study-shares');
 const { waitForAll } = require('../lib/section-recap');
 const { injectWithAttribution, resolve, NASB_ATTRIBUTION } = require('../lib/asv');
 const { takeGeneratedMap, deriveMap } = require('../lib/study-map');
@@ -142,6 +142,7 @@ router.get('/library', requireAuth, (req, res) => {
           <a class="guide-print-btn sn-toolbar-link" id="libNotesLink" href="/library" hidden>Study Notes</a>
           <button type="button" class="guide-print-btn sn-toolbar-link" id="libShareBtn" hidden>Share with a member</button>
           <button class="guide-print-btn" id="libPrintBtn" title="Print or save as PDF">&#9113; Print / Download</button>
+          <span class="private-copy-note" id="libPrivateNote" hidden></span>
         </div>
         <div class="guide-body" id="libGuideBody"></div>
         <div id="libBranchesList" class="lib-branches-list" style="display:none;"></div>
@@ -211,7 +212,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=110"></script><script src="/js/study-share.js?v=5"></script><script src="/js/shared-copy.js?v=1"></script><script src="/js/shared-with-me.js?v=4"></script>',
+    scripts: '<script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=111"></script><script src="/js/study-share.js?v=6"></script><script src="/js/shared-copy.js?v=1"></script><script src="/js/shared-with-me.js?v=4"></script>',
   }));
 });
 
@@ -281,6 +282,12 @@ function applyDetails(study, { topic, tags, rating, shared }) {
   }
 }
 
+// Why this study can't be put in Community, or '': a copy of a study shared privately
+// (lib/study-shares.js). One already there keeps its place until it is taken down.
+function communityRefusal(study, shared) {
+  return shared === true && study.shared !== true ? privateCopyText(study) : '';
+}
+
 const SAVE_ID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 // ─── POST /api/library/save ──────────────────────────────────────────────────
@@ -303,6 +310,8 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
   const holder  = saveId ? studies.find(s => s.id === saveId) : null;
   if (holder && holder.userId === req.session.userId) {
     if (req.body.fromForm === true) {
+      const refused = communityRefusal(holder, shared);
+      if (refused) return res.status(403).json({ success: false, error: refused });
       applyDetails(holder, { topic, tags: parsedTags.join(','), rating, shared: shared === true });
       writeStudies(studies);
     }
@@ -316,6 +325,12 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
   if (req.body.fromRoom === true) {
     const have = studies.find(s => s.userId === req.session.userId && s.content === content);
     if (have) return res.json({ success: true, study: have, already: true, ...keptFlag(have) });
+  }
+
+  // The text of a study shared with them privately: a second copy is private too.
+  const privateCopy = privateCopyWithText(studies, req.session.userId, content);
+  if (privateCopy && shared === true) {
+    return res.status(403).json({ success: false, error: privateCopyText(privateCopy) });
   }
 
   const userSettings = req.session.user && req.session.user.settings;
@@ -387,6 +402,7 @@ router.post('/api/library/save', requireAuth, async (req, res) => {
     sharedAt:    isShared ? now : null,       // stamp when first shared, for feed sort
     createdAt:   createdAt || now,
     savedAt:     now,
+    ...(privateCopy ? { sharedCopy: { ...privateCopy.sharedCopy } } : {}),
   };
 
   studies.push(study);
@@ -405,6 +421,9 @@ router.put('/api/library/:id', requireAuth, (req, res) => {
     s => s.id === req.params.id && s.userId === req.session.userId
   );
   if (idx === -1) return res.status(404).json({ success: false, error: 'Study not found.' });
+
+  const refused = communityRefusal(studies[idx], shared);
+  if (refused) return res.status(403).json({ success: false, error: refused });
 
   applyDetails(studies[idx], { topic, tags, rating, shared });
   writeStudies(studies);

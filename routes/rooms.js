@@ -8,6 +8,7 @@ const { logEvent } = require('../lib/usageLog');
 const { getEntitlements } = require('../lib/entitlements');
 const access = require('../lib/room-access');
 const roomNumber = require('../lib/room-number');
+const { roomRefusal } = require('../lib/study-shares');
 
 const router     = express.Router();
 const ROOMS_PATH = path.join(__dirname, '../data/rooms.json');
@@ -146,7 +147,7 @@ router.get('/rooms', requireAuth, (req, res) => {
     tour:          'rooms',
     title:         'Live Study Rooms',
     content,
-    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=8"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=9"></script><script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=110"></script>`,
+    scripts: `<script>window.USER_STUDY_LEVEL = ${inlineJson(((s) => (s === 'children' ? 'foundations' : s) || 'journeyman')(req.session.user && req.session.user.settings && req.session.user.settings.studyLevel))};</script><script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/rooms.js?v=9"></script><script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=111"></script>`,
   }));
 });
 
@@ -399,10 +400,10 @@ router.get('/room/:code', requireAuth, (req, res) => {
       });
     }
   </script>
-  <script src="/js/study-badges.js?v=8"></script>
+  <script src="/js/study-badges.js?v=9"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
-  <script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=110"></script>`,
+  <script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=111"></script>`,
     }));
   }
 
@@ -491,11 +492,11 @@ router.get('/room/:code', requireAuth, (req, res) => {
     window.ROOM_CHAT        = ${inlineJson(room.chat || [])};
     window.IS_ADMIN         = ${getIsAdmin(req)};
   </script>
-  <script src="/js/study-badges.js?v=8"></script>
+  <script src="/js/study-badges.js?v=9"></script>
   <script src="/js/render-markdown.js?v=2"></script>
   <script src="/js/enhance-further-studies.js?v=2"></script>
-  <script src="/js/room.js?v=28"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=2"></script>' : ''}
-  <script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=110"></script>`,
+  <script src="/js/room.js?v=29"></script>${isRoomHost && access.isPrivate(room) ? '\n  <script src="/js/room-people.js?v=2"></script>' : ''}
+  <script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=111"></script>`,
   }));
 });
 
@@ -516,6 +517,11 @@ router.post('/api/rooms/:code/save-study', requireAuth, (req, res) => {
   if (access.isPaused(rooms[idx])) return res.status(409).json({ success: false, error: access.PAUSED_MSG });
 
   const { topic, content, translation, author } = req.body;
+  // Their copy of a study shared with them privately can't be shown to a room.
+  let refused;
+  try { refused = roomRefusal(req.session.userId, content); }
+  catch { return res.status(503).json({ success: false, error: 'That study can’t be loaded right now. Please try again.' }); }
+  if (refused) return res.status(403).json({ success: false, error: refused });
   const study = { topic: topic || '', content: content || '', translation: translation || '' };
   // Attribution is additive: only community-loaded studies pass an author, so a
   // library load writes the exact same three-field record as before.

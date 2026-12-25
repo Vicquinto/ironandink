@@ -348,10 +348,12 @@ router.get('/study-notes/:studyId', requireAuth, (req, res) => {
   const tools =
     (study ? `<a class="sn-link" href="${escapeHtml(openHref)}">Open the study</a>` : '') +
     (study && hasCurrent ? `<a class="sn-link" href="/teacher/${escapeHtml(encodeURIComponent(studyId))}?mode=lesson&amp;resume=1">Continue the lesson</a>` : '') +
-    (isOwner ? '<button type="button" class="sn-btn" id="snShareBtn">Share with a member</button>' : '');
+    (!isOwner ? '' : study.sharedCopy
+      ? `<span class="private-copy-note">${escapeHtml(studyShares.privateCopyText(study))}</span>`
+      : '<button type="button" class="sn-btn" id="snShareBtn">Share with a member</button>');
   renderNotesPage(req, res, {
     boot, tools, unavailable: !study,
-    scripts: isOwner ? '\n<script src="/js/study-share.js?v=5"></script>' : '',
+    scripts: isOwner ? '\n<script src="/js/study-share.js?v=6"></script>' : '',
   });
 });
 

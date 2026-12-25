@@ -102,7 +102,12 @@
       link.hidden = !(studyNotesAllowed && currentInlineStudy && currentInlineStudy.id);
       if (!link.hidden) link.href = studyNotesHref(currentInlineStudy.id);
     }
-    if (libShareBtn) libShareBtn.hidden = !(studyNotesAllowed && window.IronInkStudyShare && currentInlineStudy && currentInlineStudy.id);
+    var canShare = !!(studyNotesAllowed && window.IronInkStudyShare && currentInlineStudy && currentInlineStudy.id);
+    // A copy of a study shared privately: the reason, in place of the button.
+    var why = canShare ? window.privateCopyText(currentInlineStudy) : '';
+    if (libShareBtn) libShareBtn.hidden = !canShare || !!why;
+    var note = document.getElementById('libPrivateNote');
+    if (note) { note.textContent = why; note.hidden = !why; }
     document.querySelectorAll('.notes-group-sn').forEach(function (a) { a.hidden = !studyNotesAllowed; });
   }
   function inProgressOf(id) {
@@ -656,6 +661,7 @@
             '<input type="checkbox" class="card-edit-share">' +
             '<span class="share-toggle-label">Share to Community</span>' +
           '</label>' +
+          '<p class="private-copy-note card-edit-private" hidden></p>' +
         '</div>' +
         '<div class="card-edit-actions">' +
           '<button class="card-edit-save">Save Changes</button>' +
@@ -734,6 +740,12 @@
     editPopup.querySelector('.card-edit-title').value   = study.topic || '';
     editPopup.querySelector('.card-edit-tags').value    = (study.tags || []).join(', ');
     editPopup.querySelector('.card-edit-share').checked = study.shared === true;
+    // A copy of a study shared privately: the reason, in place of the tick box. One
+    // already in Community keeps the box, so it can be taken down.
+    var why = window.privateCopyText(study), whyLine = editPopup.querySelector('.card-edit-private');
+    whyLine.textContent = why;
+    whyLine.hidden = !why;
+    editPopup.querySelector('.share-toggle-row').style.display = why && study.shared !== true ? 'none' : '';
     editPopup.querySelectorAll('.edit-star').forEach(function (star) {
       star.classList.toggle('edit-star-active', parseInt(star.dataset.val) <= editPopupRating);
     });
