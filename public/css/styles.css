@@ -9745,15 +9745,23 @@ a.sm-book-tile.is-studied.is-filtered-out {
   font-family: 'EB Garamond', Georgia, serif;
   font-size: 0.85rem;
   box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+  /* Leaflet's label layer has no width of its own, so a label left to size itself
+     shrinks to its narrowest: one letter a line once it inherits the panel's (or a
+     note card's) overflow-wrap: anywhere. Size it from its text instead, and wrap
+     only between words. geo-map.js lowers max-width on a narrow map. */
+  width: max-content;
+  min-width: min-content;   /* never narrower than its longest word */
   max-width: 240px;
   white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
 }
+.leaflet-tooltip.geo-tip::before { left: var(--geo-tip-arrow, 50%); }   /* at the pin when the label is slid */
 .leaflet-tooltip.geo-tip strong { color: var(--accent); }
 .geo-tip-sub { font-size: 0.72rem; color: var(--warm-brown); }
 .leaflet-tooltip-top.geo-tip::before    { border-top-color: #A0845C; }
 .leaflet-tooltip-bottom.geo-tip::before { border-bottom-color: #A0845C; }
-.leaflet-tooltip-left.geo-tip::before   { border-left-color: #A0845C; }
-.leaflet-tooltip-right.geo-tip::before  { border-right-color: #A0845C; }
 
 /* ─── SAVED NOTE MAPS (notepad.js noteMapHtml) ───────────────────────── */
 /* A note pinned from a tooltip answer with a map: quiet "Show map" link,  */

@@ -157,6 +157,52 @@
     return el;
   }
 
+  // Keeps a label inside the map. Above its pin when it fits there, else below;
+  // slid sideways at an edge, clear of the zoom buttons where there is room, with
+  // the arrow still at the pin. Replaces Leaflet's own placement, which centers
+  // the label on the pin and lets the map's edge cut it off.
+  var TIP_MAX = 240, TIP_EDGE = 4, TIP_GAP = 12, TIP_MARGIN = 6;   // TIP_MARGIN: leaflet.css's gap for the arrow
+  function keepTipInside(L, tip) {
+    tip._setPosition = function (pos) {
+      var map = this._map, el = this._container;
+      if (!map || !el) return;
+      var size = map.getSize();
+      var pin  = map.layerPointToContainerPoint(pos);
+      var ctl  = map.zoomControl && map.zoomControl.getContainer();
+      var ctlRight  = ctl ? ctl.offsetLeft + ctl.offsetWidth + TIP_EDGE : 0;
+      var ctlBottom = ctl ? ctl.offsetTop + ctl.offsetHeight + TIP_EDGE : 0;
+
+      el.style.maxWidth = Math.max(0, Math.min(TIP_MAX, size.x - ctlRight - TIP_EDGE)) + 'px';
+      var w = el.offsetWidth, h = el.offsetHeight;
+      // A pin dragged out of view takes its label with it.
+      var inView = pin.x >= 0 && pin.y >= 0 && pin.x <= size.x && pin.y <= size.y;
+
+      function spot(side) {
+        var x = pin.x - w / 2;
+        var y = side === 'top' ? pin.y - TIP_GAP - h : pin.y + TIP_GAP;
+        if (!inView) return { side: side, x: x, y: y, score: 0 };
+        var fits = y >= TIP_EDGE && y + h <= size.y - TIP_EDGE;
+        y = Math.max(TIP_EDGE, Math.min(y, size.y - h - TIP_EDGE));
+        x = Math.max(TIP_EDGE, Math.min(x, size.x - w - TIP_EDGE));
+        var covered = x < ctlRight && y < ctlBottom;
+        if (covered && ctlRight + w + TIP_EDGE <= size.x) { x = ctlRight; covered = false; }
+        var atPin = pin.x >= x + 10 && pin.x <= x + w - 10;
+        return { side: side, x: x, y: y, score: (fits ? 4 : 0) + (covered ? 0 : 2) + (atPin ? 1 : 0) };
+      }
+      var top = spot('top'), below = spot('bottom');
+      var at = below.score > top.score ? below : top;
+
+      L.DomUtil.removeClass(el, 'leaflet-tooltip-top');
+      L.DomUtil.removeClass(el, 'leaflet-tooltip-bottom');
+      L.DomUtil.addClass(el, 'leaflet-tooltip-' + at.side);
+      el.style.setProperty('--geo-tip-arrow', Math.max(10, Math.min(pin.x - at.x, w - 10)) + 'px');
+      L.DomUtil.setPosition(el, pos.add([
+        at.x - pin.x,
+        at.y - pin.y + (at.side === 'top' ? TIP_MARGIN : -TIP_MARGIN),
+      ]).round());
+    };
+  }
+
   function attributionNode() {
     var el = document.createElement('div');
     el.className = 'geo-map-attrib';
@@ -251,6 +297,17 @@
         tiles.on('tileerror', function (e) { if (e && e.tile) e.tile.style.visibility = 'hidden'; });
         tiles.addTo(lmap);
 
+        // One label at a time, so labels never cover each other; the open one is
+        // placed again as the map moves or changes size.
+        var openTip = null;
+        lmap.on('tooltipopen', function (e) {
+          var prev = openTip;
+          openTip = e.tooltip;
+          if (prev && prev !== openTip) prev.close();
+        });
+        lmap.on('tooltipclose', function (e) { if (openTip === e.tooltip) openTip = null; });
+        lmap.on('move resize', function () { if (openTip) openTip.update(); });
+
         var accent = accentColor();
         var all = [];
 
@@ -262,6 +319,7 @@
               dashArray: ln.c === 'Hypothetical' ? '5 6' : null,
             }).addTo(lmap);
             pl.bindTooltip(tooltipNode(r.name, r.title), { sticky: true, className: 'geo-tip' });
+            keepTipInside(L, pl.getTooltip());
             b = b ? b.extend(pl.getBounds()) : L.latLngBounds(pl.getBounds().getSouthWest(), pl.getBounds().getNorthEast());
           });
           roadBounds[i] = b;
@@ -272,7 +330,8 @@
           var mk = L.circleMarker([p.lat, p.lon], {
             radius: 6, weight: 2, color: accent, fillColor: '#F1E6CC', fillOpacity: 1,
           }).addTo(lmap);
-          mk.bindTooltip(tooltipNode(p.name, p.title), { direction: 'top', offset: [0, -6], className: 'geo-tip' });
+          mk.bindTooltip(tooltipNode(p.name, p.title), { className: 'geo-tip' });
+          keepTipInside(L, mk.getTooltip());
           markers[i] = mk;
           all.push(L.latLng(p.lat, p.lon));
         });
