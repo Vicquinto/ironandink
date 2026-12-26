@@ -10,6 +10,7 @@ const { createJsonStore } = require('../lib/jsonStore');
 const { injectWithAttribution, SCRIPTURE_RULE } = require('../lib/asv');
 const eastons = require('../lib/eastons');
 const geo     = require('../lib/geo');
+const { withNotice } = require('../lib/geo-names');
 const { memberReadingLevel, sessionSettings } = require('../lib/member-levels');
 const { generateCompleteStudy, IncompleteStudyError, ANSWER_CONTINUE_INSTRUCTION } = require('../lib/study-complete');
 const { startKeepAlive } = require('../lib/keep-alive');
@@ -114,7 +115,8 @@ async function fetchAnthropicDefinition(term, system, about) {
   // text (NASB primary, ASV fallback) for any {{verse:...}} marker, with the
   // Lockman notice when NASB text appears.
   const { text, map } = geo.processGeoMarkers(done.text.trim());
-  return { definition: injectWithAttribution(text), map };
+  // The map says so when the term is a place it doesn't show.
+  return { definition: injectWithAttribution(text), map: withNotice(map, term) };
 }
 
 // The signed-in member's reading-level block for an AI definition — from their

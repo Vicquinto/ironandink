@@ -4,11 +4,15 @@
   // Small map under a highlight-panel answer (Define / Explore) that names
   // ancient places or Roman roads. The server resolves the AI's {{place:...}} /
   // {{road:...}} markers against trusted gazetteers (lib/geo.js) and sends
-  //   map = { places: [{ name, title, lat, lon, pleiadesId }],
+  //   map = { places: [{ name, title, lat, lon, pleiadesId, region? }],
   //           roads:  [{ name, title, geometry: [{ c, coords: [[lat, lon], …] }] }] }
   // alongside the answer text, where each marker is already a plain name. This
   // pins the places, draws the roads, and turns those names in the rendered
   // answer into links that fly the map to their pin.
+  //
+  // Above the map: map.notice, when the highlighted words name a place that isn't on
+  // it (lib/geo-names.js). Below: the places shown, by name; pressing one opens its
+  // pin's label.
   //
   // Leaflet (vendored, BSD-2-Clause) is loaded on first use only. Every label is
   // set as text (textContent / DOM nodes), never as HTML.
@@ -22,7 +26,13 @@
 
   var LEAFLET_JS  = '/vendor/leaflet-1.9.4/leaflet.js';
   var LEAFLET_CSS = '/vendor/leaflet-1.9.4/leaflet.css';
-  var TILE_URL    = 'https://dh.gu.se/tiles/imperium/{z}/{x}/{y}.png';
+  // The base map and what its printed names are. This one (Digital Atlas of the
+  // Roman Empire) prints Roman-era names — Iudaea, Aegyptus — whatever period the
+  // answer is about, so the map says so. Change printedNames with the map.
+  var BASE_MAP = {
+    url: 'https://dh.gu.se/tiles/imperium/{z}/{x}/{y}.png',
+    printedNames: 'Place names printed on this map are from Roman times.',
+  };
   var MIN_ZOOM = 4, MAX_ZOOM = 11, FIT_MAX_ZOOM = 8;
   var HIDDEN_KEY = 'ironink_tooltip_map_hidden';
 
@@ -71,7 +81,7 @@
       if (!p || !okLat(p.lat) || !okLon(p.lon)) return null;
       var name = str(p.name, 80);
       if (!name) return null;
-      return { name: name, title: str(p.title, 160), lat: p.lat, lon: p.lon };
+      return { name: name, title: str(p.title, 160), lat: p.lat, lon: p.lon, region: p.region === true };
     }).filter(Boolean);
     var roads = (Array.isArray(map.roads) ? map.roads : []).slice(0, 3).map(function (r) {
       if (!r || !Array.isArray(r.geometry)) return null;
@@ -85,7 +95,7 @@
       }).filter(Boolean);
       return lines.length ? { name: name, title: str(r.title, 80), lines: lines } : null;
     }).filter(Boolean);
-    return (places.length || roads.length) ? { places: places, roads: roads } : null;
+    return (places.length || roads.length) ? { places: places, roads: roads, notice: str(map.notice, 400) } : null;
   }
 
   // ── Link the plain names in the rendered answer ───────────────────────────
@@ -239,6 +249,40 @@
     return bits.join(', ');
   }
 
+  function lineNode(className, text) {
+    var el = document.createElement('p');
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  // A region's one pin must not read as the spot where a whole land was.
+  function placeText(p) {
+    return p.region ? p.name + ' (a region; the pin only marks its general area)' : p.name;
+  }
+
+  // "Places shown: Egypt · Haran · Ur". Two places of one name (Antioch) also show
+  // the name each has in the place data.
+  function placeListNode(places, onPress) {
+    var el = document.createElement('div');
+    el.className = 'geo-map-places';
+    el.appendChild(lineNode('geo-map-places-label', places.length === 1 ? 'Place shown' : 'Places shown'));
+    var ul = document.createElement('ul');
+    places.forEach(function (p, i) {
+      var twin = !p.region && places.some(function (q, j) { return j !== i && q.name === p.name; });
+      var li  = document.createElement('li');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'geo-map-place';
+      btn.textContent = twin && p.title && p.title !== p.name ? p.name + ' (' + p.title + ')' : placeText(p);
+      btn.addEventListener('click', function () { onPress(i); });
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+    el.appendChild(ul);
+    return el;
+  }
+
   // ── Attach a map under an answer ──────────────────────────────────────────
   function attach(body, rawMap, opts) {
     var m = cleanMap(rawMap);
@@ -262,7 +306,19 @@
     frame.className = 'geo-map-frame';
     var canvas = document.createElement('div');
     canvas.className = 'geo-map';
+    if (m.notice) frame.appendChild(lineNode('geo-map-notice', m.notice));
     frame.appendChild(canvas);
+    // Shown once some of the base map has loaded: until then no names are printed.
+    var printed = lineNode('geo-map-printed', BASE_MAP.printedNames || '');
+    printed.hidden = true;
+    frame.appendChild(printed);
+    if (m.places.length) {
+      frame.appendChild(placeListNode(m.places, function (i) {
+        // On a short screen the map may be scrolled out of sight above its list.
+        if (canvas.scrollIntoView) canvas.scrollIntoView({ block: 'nearest' });
+        focusTarget('place', i);
+      }));
+    }
     frame.appendChild(attributionNode());
 
     var bare = !!(opts && opts.bare);
@@ -279,7 +335,7 @@
     m.roads.forEach(function (r, i)  { targets.push({ name: r.name, kind: 'road',  idx: i }); });
     if (!opts || opts.linkNames !== false) linkNames(body, targets, wrap);
 
-    var lmap = null, markers = [], roadBounds = [], building = null;
+    var lmap = null, markers = [], roadBounds = [], building = null, wanted = -1;
 
     function build() {
       if (lmap) return Promise.resolve(lmap);
@@ -291,10 +347,11 @@
           scrollWheelZoom: false,      // don't hijack the panel's scrolling
           worldCopyJump: false,
         });
-        var tiles = L.tileLayer(TILE_URL, { minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM, maxNativeZoom: 11 });
+        var tiles = L.tileLayer(BASE_MAP.url, { minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM, maxNativeZoom: 11 });
         // A tile that fails (offline, outside the atlas) just stays blank —
         // pins and roads still show on the parchment background.
         tiles.on('tileerror', function (e) { if (e && e.tile) e.tile.style.visibility = 'hidden'; });
+        if (BASE_MAP.printedNames) tiles.once('tileload', function () { printed.hidden = false; });
         tiles.addTo(lmap);
 
         // One label at a time, so labels never cover each other; the open one is
@@ -330,7 +387,7 @@
           var mk = L.circleMarker([p.lat, p.lon], {
             radius: 6, weight: 2, color: accent, fillColor: '#F1E6CC', fillOpacity: 1,
           }).addTo(lmap);
-          mk.bindTooltip(tooltipNode(p.name, p.title), { className: 'geo-tip' });
+          mk.bindTooltip(tooltipNode(placeText(p), p.title), { className: 'geo-tip' });
           keepTipInside(L, mk.getTooltip());
           markers[i] = mk;
           all.push(L.latLng(p.lat, p.lon));
@@ -372,9 +429,10 @@
         if (!map) return;
         if (kind === 'place' && markers[idx]) {
           var ll = markers[idx].getLatLng();
+          wanted = idx;   // pressed again before the map arrives: only the last one's label opens
           markers[idx].openTooltip();
+          map.once('moveend', function () { if (wanted === idx) markers[idx].openTooltip(); });
           map.flyTo(ll, Math.max(map.getZoom(), 7), { duration: 0.6 });
-          map.once('moveend', function () { markers[idx].openTooltip(); });
         } else if (kind === 'road' && roadBounds[idx]) {
           map.flyToBounds(roadBounds[idx], { padding: [20, 20], maxZoom: FIT_MAX_ZOOM, duration: 0.6 });
         }

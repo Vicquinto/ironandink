@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireAuth } = require('./layout');
 const geo = require('../lib/geo');
+const { withNotice } = require('../lib/geo-names');
 
 const router = express.Router();
 geo.init();
@@ -18,6 +19,21 @@ function listParam(v, maxLen) {
 // Ids must be numeric and road names follow the marker character rules; both
 // must exist in the loaded gazetteers. Same caps as the tooltip map (12 / 3).
 // Covered by the global /api/ rate limiter in server.js.
+//
+// POST takes the same two lists as JSON, plus words: the note's highlighted words,
+// so its map can say when they name a place it doesn't show (lib/geo-names.js).
+// Nothing is saved. GET stays for pages opened before POST existed.
+function resolveMap(res, places, roads, words) {
+  const map = geo.resolveGeoRefs({ places, roads });
+  if (!map) return res.status(404).json({ success: false, error: 'Map unavailable.' });
+  res.json({ success: true, map: withNotice(map, words) });
+}
+
+router.post('/api/geo/resolve', requireAuth, (req, res) => {
+  const b = req.body || {};
+  resolveMap(res, b.places, b.roads, b.words);
+});
+
 router.get('/api/geo/resolve', requireAuth, (req, res) => {
   const ids = listParam(req.query.places, 400)
     .filter(id => geo.PLACE_ID_RE.test(id))
@@ -25,9 +41,7 @@ router.get('/api/geo/resolve', requireAuth, (req, res) => {
   const roads = listParam(req.query.roads, 400)
     .filter(n => n.length <= geo.MAX_MARKER && geo.CONTENT_OK_RE.test(n))
     .slice(0, geo.MAX_ROADS * 2);
-  const map = geo.resolveGeoRefs({ places: ids, roads });
-  if (!map) return res.status(404).json({ success: false, error: 'Map unavailable.' });
-  res.json({ success: true, map });
+  resolveMap(res, ids, roads);
 });
 
 module.exports = router;

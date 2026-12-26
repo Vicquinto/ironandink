@@ -18,6 +18,7 @@ const { waitForAll } = require('../lib/section-recap');
 const { injectWithAttribution, resolve, NASB_ATTRIBUTION } = require('../lib/asv');
 const { takeGeneratedMap, deriveMap } = require('../lib/study-map');
 const geo = require('../lib/geo');
+const { withNotice } = require('../lib/geo-names');
 const original = require('../lib/original');
 const { TYPE_KEYS } = require('../lib/study-types');
 const startHere = require('../lib/start-here');
@@ -212,7 +213,7 @@ router.get('/library', requireAuth, (req, res) => {
     tour: 'library',
     title: 'Library',
     content,
-    scripts: '<script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=4"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=111"></script><script src="/js/study-share.js?v=6"></script><script src="/js/shared-copy.js?v=1"></script><script src="/js/shared-with-me.js?v=4"></script>',
+    scripts: '<script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/read-aloud.js?v=2"></script><script src="/js/study-listen.js?v=3"></script><script src="/js/study-bookmark.js?v=2"></script><script src="/js/opposing-views.js?v=3"></script><script src="/js/teacher-entry.js?v=12"></script><script src="/js/geo-map.js?v=5"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/study-marks.js?v=3"></script><script src="/js/library.js?v=111"></script><script src="/js/study-share.js?v=6"></script><script src="/js/shared-copy.js?v=1"></script><script src="/js/shared-with-me.js?v=4"></script>',
   }));
 });
 
@@ -723,7 +724,8 @@ router.post('/api/library/ask', requireAuth, async (req, res) => {
     // NASB text appears.
     const geoOut = geoMaps ? geo.processGeoMarkers(text) : { text, map: null };
     const out = { success: true, answer: injectWithAttribution(geoOut.text) };
-    if (geoOut.map) out.map = geoOut.map;
+    // The map says so when the highlighted words name a place it doesn't show.
+    if (geoOut.map) out.map = withNotice(geoOut.map, about.selection);
     keepAlive.send(out);
   } catch (err) {
     if (err instanceof IncompleteStudyError) {

@@ -9721,7 +9721,65 @@ a.sm-book-tile.is-studied.is-filtered-out {
   background: #E3D5B2;   /* shows through where a tile is missing */
 }
 .geo-map.leaflet-container { background: #E3D5B2; font-family: 'EB Garamond', Georgia, serif; }
-.geo-map-failed .geo-map { display: none; }
+.geo-map-failed .geo-map,
+.geo-map-failed .geo-map-notice,
+.geo-map-failed .geo-map-printed,
+.geo-map-failed .geo-map-places { display: none; }
+/* Above the map: the highlighted place isn't on it (lib/geo-names.js). */
+.geo-map-notice {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #1E1208;
+  background: #F1E6CC;
+  border-bottom: 1px solid rgba(160,132,92,0.5);
+}
+.geo-map-printed {
+  margin: 0;
+  padding: 6px 10px 0;
+  font-size: 0.85rem;
+  font-style: italic;
+  line-height: 1.4;
+  color: #4A2E1A;
+}
+.geo-map-printed[hidden] { display: none; }
+.geo-map-places { padding: 6px 10px 8px; }
+.geo-map-places-label {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #4A2E1A;
+}
+.geo-map-places ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.geo-map-places li { margin: 0; padding: 0; max-width: 100%; }
+.geo-map-place {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 3px 10px;
+  background: #F1E6CC;
+  border: 1px solid #A0845C;
+  border-radius: 4px;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.geo-map-place:hover { border-color: var(--accent); }
+.geo-map-place:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 600px), (pointer: coarse) {
+  .geo-map-place { min-height: 44px; padding: 6px 12px; }
+}
 .geo-map-attrib {
   padding: 3px 7px;
   font-size: 0.66rem;

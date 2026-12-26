@@ -350,7 +350,7 @@
   // The card shows a quiet "Show map" link; opening it resolves the references
   // (/api/geo/resolve) and draws the map in the card with the tooltip map
   // component (public/js/geo-map.js). One note map is open at a time.
-  var GEO_MAP_JS = '/js/geo-map.js?v=4';
+  var GEO_MAP_JS = '/js/geo-map.js?v=5';
   var openNoteMap = null;   // { link, host } of the open note map
 
   function noteGeo(note) {
@@ -367,7 +367,8 @@
     return '<div class="notepad-note-geo">' +
         '<button type="button" class="notepad-note-map-link" aria-expanded="false"' +
           ' data-geo-places="' + esc(g.places.join(',')) + '"' +
-          ' data-geo-roads="' + esc(g.roads.join(',')) + '">Show map</button>' +
+          ' data-geo-roads="' + esc(g.roads.join(',')) + '"' +
+          ' data-geo-words="' + esc(note.displayQuote || note.quote || '') + '">Show map</button>' +
         '<div class="notepad-note-map" style="display:none;"></div>' +
       '</div>';
   }
@@ -427,10 +428,15 @@
       host.appendChild(msg);
     }
 
-    var qs = 'places=' + encodeURIComponent(link.getAttribute('data-geo-places') || '') +
-             '&roads=' + encodeURIComponent(link.getAttribute('data-geo-roads') || '');
+    function items(attr) { return (link.getAttribute(attr) || '').split(',').filter(Boolean); }
     Promise.all([
-      fetch('/api/geo/resolve?' + qs).then(function (r) { return r.json(); }),
+      fetch('/api/geo/resolve', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // words: what was highlighted, so the map can say when it isn't marked.
+        body:    JSON.stringify({ places: items('data-geo-places'), roads: items('data-geo-roads'),
+          words: link.getAttribute('data-geo-words') || undefined }),
+      }).then(function (r) { return r.json(); }),
       loadGeoMap(),
     ]).then(function (res) {
       var data = res[0], G = res[1];
