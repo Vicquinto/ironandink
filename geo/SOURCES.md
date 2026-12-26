@@ -19,6 +19,8 @@ Read by `lib/geo.js`. Not member data — kept out of `data/` on purpose.
 - Kept: places with a location (precise, rough or related); id, title, names, lat/lon,
   place types, a short description used for region hints. Plus a curated table of
   biblical/English names (in the build script) mapped to Pleiades ids.
+- `unpinned.json`: ids of the regions and rivers whose one point is a rough box center,
+  averaged from other places, or a town's (`scripts/build-geo-unpinned.js`). They get no pin.
 
 ## Roads — Itiner-e
 

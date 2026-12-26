@@ -13,6 +13,7 @@
 //   geo/roads.json    Itiner-e road segments grouped by road name, geometry
 //                     reprojected to lat/lon and simplified for zoom 5–9, with
 //                     each segment's certainty (Certain/Conjectured/Hypothetical).
+//   geo/unpinned.json Regions and rivers that get no pin (build-geo-unpinned.js).
 //   geo/SOURCES.md    Sources, versions, licenses, required attribution.
 //
 // Re-runnable any time to refresh (Pleiades updates daily; the Itiner-e release
@@ -541,6 +542,10 @@ async function main() {
       ((meta.creators || []).length > 4 ? ' et al.' : ''),
   }));
 
+  // Which regions and rivers get no pin (a list of ids; no point is changed).
+  const un = spawnSync(process.execPath, [path.join(__dirname, 'build-geo-unpinned.js'), placesGz], { stdio: 'inherit' });
+  if (un.status !== 0) throw new Error('build-geo-unpinned.js failed');
+
   const segs = R.roads.reduce((n, r) => n + r.segments.length, 0);
   const pts  = R.roads.reduce((n, r) => n + r.segments.reduce((m, s) => m + s.coords.length, 0), 0);
   const names = P.places.reduce((n, p) => n + 1 + p[2].length, 0);
@@ -579,6 +584,8 @@ Read by \`lib/geo.js\`. Not member data — kept out of \`data/\` on purpose.
 - Kept: places with a location (precise, rough or related); id, title, names, lat/lon,
   place types, a short description used for region hints. Plus a curated table of
   biblical/English names (in the build script) mapped to Pleiades ids.
+- \`unpinned.json\`: ids of the regions and rivers whose one point is a rough box center,
+  averaged from other places, or a town's (\`scripts/build-geo-unpinned.js\`). They get no pin.
 
 ## Roads — Itiner-e
 
