@@ -419,12 +419,12 @@
     loading.textContent = 'Loading map…';
     host.appendChild(loading);
 
-    function unavailable() {
+    function unavailable(text) {
       if (openNoteMap !== state) return;
       host.innerHTML = '';
       var msg = document.createElement('div');
       msg.className = 'notepad-note-map-msg';
-      msg.textContent = 'Map unavailable';
+      msg.textContent = typeof text === 'string' && text ? text : 'Map unavailable';
       host.appendChild(msg);
     }
 
@@ -441,7 +441,7 @@
     ]).then(function (res) {
       var data = res[0], G = res[1];
       if (openNoteMap !== state) return;               // closed while loading
-      if (!data || !data.success || !data.map) { unavailable(); return; }
+      if (!data || !data.success || !data.map) { unavailable(data && data.message); return; }
       host.innerHTML = '';
       G.attach(host, data.map, { bare: true, linkNames: false });
       if (!host.querySelector('.geo-map-wrap')) unavailable();

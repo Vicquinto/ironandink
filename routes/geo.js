@@ -1,7 +1,7 @@
 const express = require('express');
 const { requireAuth } = require('./layout');
 const geo = require('../lib/geo');
-const { withNotice } = require('../lib/geo-names');
+const { withNotice, lineForNames } = require('../lib/geo-names');
 
 const router = express.Router();
 geo.init();
@@ -25,7 +25,12 @@ function listParam(v, maxLen) {
 // Nothing is saved. GET stays for pages opened before POST existed.
 function resolveMap(res, places, roads, words) {
   const map = geo.resolveGeoRefs({ places, roads });
-  if (!map) return res.status(404).json({ success: false, error: 'Map unavailable.' });
+  if (!map) {
+    // Every place this note kept has since stopped being pinned: say so instead.
+    const message = lineForNames(geo.unpinnedNames({ places, roads }));
+    if (message) return res.json({ success: true, map: null, message });
+    return res.status(404).json({ success: false, error: 'Map unavailable.' });
+  }
   res.json({ success: true, map: withNotice(map, words) });
 }
 
