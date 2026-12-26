@@ -4843,8 +4843,7 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  row-gap: 6px;
-  gap: 0;
+  gap: 8px 0;   /* between rows only, when the buttons wrap */
   padding: 8px 12px;
   border-bottom: 1px solid rgba(160,132,92,0.18);
   flex-shrink: 0;
@@ -9824,7 +9823,7 @@ a.sm-book-tile.is-studied.is-filtered-out {
 .leaflet-geoRegion-pane svg { filter: blur(5px); }
 .leaflet-tooltip.geo-region-label {
   width: max-content;
-  max-width: 130px;
+  max-width: none;
   padding: 0;
   background: none;
   border: 0;
@@ -9832,15 +9831,24 @@ a.sm-book-tile.is-studied.is-filtered-out {
   color: #3D0F1A;
   font-family: 'EB Garamond', Georgia, serif;
   font-size: 0.95rem;
-  font-weight: 600;
+  font-weight: 500;
   font-style: italic;
   line-height: 1.15;
   text-align: center;
-  white-space: normal;
-  overflow-wrap: normal;
-  word-break: normal;
+  white-space: nowrap;   /* the name alone, always on one line */
   pointer-events: none;
-  text-shadow: 0 0 3px #F1E6CC, 0 0 3px #F1E6CC, 0 0 5px #F1E6CC;
+  /* Light enough (geo-map.js also makes it a little see-through) that a place name
+     printed on the map under it can still be read. */
+  text-shadow: 0 0 2px rgba(255,248,230,0.9), 0 0 2px rgba(255,248,230,0.6);
+}
+/* In the list: a sample of the land's shading, lines or dots. */
+.geo-map-swatch {
+  display: inline-block;
+  width: 1.7em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  vertical-align: -0.08em;
+  border-radius: 2px;
 }
 .geo-tip-sub { font-size: 0.72rem; color: var(--warm-brown); }
 .leaflet-tooltip-top.geo-tip::before    { border-top-color: #A0845C; }

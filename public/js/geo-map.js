@@ -17,8 +17,10 @@
   //
   // regions are whole lands, sent only to readers who may see them (lib/geo-regions.js).
   // Each is nested bands, outermost first, laid over one another so the shading is
-  // deepest at the heart and fades outward: no border line, no pin. The map opens on
-  // the ones marked first, the lands the reader highlighted.
+  // deepest at the heart and fades outward: no border line, no pin. Where a map has
+  // two or more, each after the first also has its own lines or dots, shown again
+  // beside its name in the list, so they are told apart without color. The map opens
+  // on the ones marked first, the lands the reader highlighted.
   //
   // Leaflet (vendored, BSD-2-Clause) is loaded on first use only. Every label is
   // set as text (textContent / DOM nodes), never as HTML.
@@ -40,6 +42,22 @@
     printedNames: 'Place names printed on this map are from Roman times.',
   };
   var MIN_ZOOM = 4, MAX_ZOOM = 11, FIT_MAX_ZOOM = 8;
+  // Shaded lands: an amber found nowhere on the base map (brown hills, green lowland,
+  // red roads), and the lines or dots that tell one land from the next, each drawn on
+  // a tile of TEXTURE_SIZE. The first land has none.
+  var AREA_COLOR = '#F08C00', TEXTURE_COLOR = '#7A3E00', TEXTURE_SIZE = 12;
+  var TEXTURES = [
+    '',
+    'M-3 3L3 -3M0 12L12 0M9 15L15 9',                 // lines rising
+    'M3 3h.01M9 9h.01',                               // dots
+    'M-3 9L3 15M0 0L12 12M9 -3L15 3',                 // lines falling
+    'M0 6H12',                                        // lines across
+    'M6 0V12',                                        // lines down
+    'M0 6H12M6 0V12',                                 // squares
+    'M0 0L12 12M0 12L12 0',                           // diamonds
+    'M3 6H9',                                         // dashes
+  ];
+  var textureCount = 0;   // a page may hold several maps: each pattern needs its own id
   var HIDDEN_KEY = 'ironink_tooltip_map_hidden';
 
   var leafletPromise = null;
@@ -280,6 +298,30 @@
 
   function areaText(r) { return r.name + ' (approximate area)'; }
 
+  function svgNode(name, attrs) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', name);
+    Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    return el;
+  }
+  // The lines or dots of the i-th land.
+  function texturePath(i) {
+    var dots = TEXTURES[i].indexOf('h.01') !== -1;
+    return svgNode('path', { d: TEXTURES[i], fill: 'none', stroke: TEXTURE_COLOR, 'stroke-width': dots ? 3 : 1.2, 'stroke-linecap': dots ? 'round' : 'butt' });
+  }
+  // A small sample of a land's shading, beside its name in the list.
+  function swatchNode(i) {
+    var svg = svgNode('svg', { 'class': 'geo-map-swatch', viewBox: '0 0 24 12', 'aria-hidden': 'true', focusable: 'false' });
+    svg.appendChild(svgNode('rect', { width: 24, height: 12, fill: AREA_COLOR, 'fill-opacity': 0.45 }));
+    if (TEXTURES[i]) {
+      [0, TEXTURE_SIZE].forEach(function (x) {
+        var g = svgNode('svg', { x: x, width: TEXTURE_SIZE, height: TEXTURE_SIZE });
+        g.appendChild(texturePath(i));
+        svg.appendChild(g);
+      });
+    }
+    return svg;
+  }
+
   // Every place on the map by name, shaded lands first. Two places of one name
   // (Antioch) also show the name each has in the place data.
   function placeListNode(regions, places, onPress) {
@@ -293,6 +335,7 @@
       btn.type = 'button';
       btn.className = 'geo-map-place';
       btn.textContent = text;
+      if (kind === 'region' && regions.length > 1) btn.insertBefore(swatchNode(i % TEXTURES.length), btn.firstChild);
       btn.addEventListener('click', function () { onPress(kind, i); });
       li.appendChild(btn);
       ul.appendChild(li);
@@ -360,48 +403,95 @@
     if (!opts || opts.linkNames !== false) linkNames(body, targets, wrap);
 
     var lmap = null, markers = [], roadBounds = [], building = null, wanted = -1;
-    var areas = [], topArea = -1;   // [{ bounds, tip }]; the land last pressed
+    var areas = [], topArea = -1;   // [{ bounds, heart, shape, tip, texture }]; the land last pressed
 
     // Shading and land names lie under the pins and roads (Leaflet's overlayPane, 400).
     function addAreas(L) {
       if (!m.regions.length) return;
       lmap.createPane('geoRegionPane').style.zIndex = 350;
+      lmap.createPane('geoRegionTexturePane').style.zIndex = 355;   // not blurred, unlike the shading
       lmap.createPane('geoRegionLabelPane').style.zIndex = 360;
-      var color = accentColor();
-      m.regions.forEach(function (r) {
-        var last;
+      m.regions.forEach(function (r, i) {
+        var last, texture = m.regions.length > 1 && TEXTURES[i % TEXTURES.length] ? 'geo-texture-' + (++textureCount) : '';
         var bounds = L.latLngBounds(r.bands[0]);
         r.bands.forEach(function (band) {
           last = L.polygon(band, {
-            pane: 'geoRegionPane', stroke: false, fillColor: color, fillOpacity: 0.055, interactive: false,
+            pane: 'geoRegionPane', stroke: false, fillColor: AREA_COLOR, fillOpacity: 0.065, interactive: false,
           }).addTo(lmap);
+          // On every band too, so the lines or dots fade outward with the shading.
+          if (texture) {
+            L.polygon(band, {
+              pane: 'geoRegionTexturePane', stroke: false, fillColor: 'url(#' + texture + ')', fillOpacity: 0.08, interactive: false,
+            }).addTo(lmap);
+          }
         });
         var text = document.createElement('span');
-        text.textContent = areaText(r);
+        text.textContent = r.name;
+        var heart = last.getBounds().getCenter();
         var tip = L.tooltip({
-          pane: 'geoRegionLabelPane', permanent: true, direction: 'center', opacity: 1, className: 'geo-region-label',
-        }).setLatLng(last.getBounds().getCenter()).setContent(text).addTo(lmap);
-        areas.push({ bounds: bounds, tip: tip });
+          pane: 'geoRegionLabelPane', permanent: true, direction: 'center', opacity: 0.85, className: 'geo-region-label',
+        }).setLatLng(heart).setContent(text).addTo(lmap);
+        areas.push({ bounds: bounds, heart: heart, shape: r.bands[Math.floor(r.bands.length / 2)], tip: tip, texture: texture });
       });
       lmap.on('moveend resize', spaceAreaLabels);
     }
 
-    // Neighbouring lands' names would run together on a wide view. Where two meet,
-    // the land last pressed keeps its name, then the earlier in the list; the others
-    // are still named there.
+    // The patterns those bands are filled with. Leaflet makes the drawing they belong in
+    // only once the map has a view, so this comes after it.
+    function addTextures() {
+      var pane = lmap.getPane('geoRegionTexturePane'), svg = pane && pane.querySelector('svg');
+      if (!svg) return;
+      areas.forEach(function (a, i) {
+        if (!a.texture) return;
+        var pattern = svgNode('pattern', { id: a.texture, width: TEXTURE_SIZE, height: TEXTURE_SIZE, patternUnits: 'userSpaceOnUse' });
+        pattern.appendChild(texturePath(i % TEXTURES.length));
+        svg.insertBefore(pattern, svg.firstChild);
+      });
+    }
+
+    // Is a point of the map view inside this ring of [lat, lon]?
+    function insideRing(pt, ring) {
+      var inside = false;
+      var pts = ring.map(function (c) { return lmap.latLngToContainerPoint(c); });
+      for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        if ((pts[i].y > pt.y) !== (pts[j].y > pt.y) &&
+            pt.x < (pts[j].x - pts[i].x) * (pt.y - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) inside = !inside;
+      }
+      return inside;
+    }
+
+    // Each land's name goes at its heart, or a little off it but still well inside the
+    // land, where it covers the fewest pins. (Names printed on the base map are part of
+    // its pictures and can't be read here.) Neighbouring lands' names would run together
+    // on a wide view: where they still meet, the land last pressed keeps its name, then
+    // the earlier in the list; the others are still named there.
+    var LABEL_STEPS = [[0, 0], [0, -1], [0, 1], [0, -2], [0, 2], [-0.5, 0], [0.5, 0], [0, -3], [0, 3]];
     function spaceAreaLabels() {
       var kept = [];
+      var pins = markers.map(function (mk) { return lmap.latLngToContainerPoint(mk.getLatLng()); });
       areas.map(function (_a, i) { return i; })
         .sort(function (a, b) { return (b === topArea) - (a === topArea) || a - b; })
         .forEach(function (i) {
           var el = areas[i].tip.getElement();
           if (!el) return;
-          var r = el.getBoundingClientRect();
-          var clash = kept.some(function (k) {
-            return r.left < k.right && k.left < r.right && r.top < k.bottom && k.top < r.bottom;
+          var w = el.offsetWidth, h = el.offsetHeight;
+          var heart = lmap.latLngToContainerPoint(areas[i].heart), best = null;
+          LABEL_STEPS.forEach(function (s, n) {
+            var x = heart.x + s[0] * w, y = heart.y + s[1] * h;
+            if (n && !insideRing({ x: x, y: y }, areas[i].shape)) return;
+            var r = { x: x, y: y, left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
+            if (kept.some(function (k) {
+              return r.left < k.right && k.left < r.right && r.top < k.bottom && k.top < r.bottom;
+            })) return;
+            r.covers = pins.filter(function (p) {
+              return p.x > r.left - 8 && p.x < r.right + 8 && p.y > r.top - 8 && p.y < r.bottom + 8;
+            }).length;
+            if (!best || r.covers < best.covers) best = r;
           });
-          el.style.visibility = clash ? 'hidden' : '';
-          if (!clash) kept.push(r);
+          el.style.visibility = best ? '' : 'hidden';
+          if (!best) return;
+          kept.push(best);
+          areas[i].tip.setLatLng(best.x === heart.x && best.y === heart.y ? areas[i].heart : lmap.containerPointToLatLng([best.x, best.y]));
         });
     }
 
@@ -472,6 +562,7 @@
         var bounds = L.latLngBounds(all);
         if (all.length === 1) lmap.setView(all[0], 7);
         else lmap.fitBounds(bounds, { padding: [24, 24], maxZoom: FIT_MAX_ZOOM });
+        addTextures();
         spaceAreaLabels();
 
         // The panel is resizable — keep Leaflet's idea of its size current.
