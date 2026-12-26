@@ -350,7 +350,7 @@
   // The card shows a quiet "Show map" link; opening it resolves the references
   // (/api/geo/resolve) and draws the map in the card with the tooltip map
   // component (public/js/geo-map.js). One note map is open at a time.
-  var GEO_MAP_JS = '/js/geo-map.js?v=5';
+  var GEO_MAP_JS = '/js/geo-map.js?v=6';
   var openNoteMap = null;   // { link, host } of the open note map
 
   function noteGeo(note) {

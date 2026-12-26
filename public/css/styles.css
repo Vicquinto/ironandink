@@ -9820,6 +9820,28 @@ a.sm-book-tile.is-studied.is-filtered-out {
 }
 .leaflet-tooltip.geo-tip::before { left: var(--geo-tip-arrow, 50%); }   /* at the pin when the label is slid */
 .leaflet-tooltip.geo-tip strong { color: var(--accent); }
+/* A land shown as a shaded area: the blur melts its nested bands into one soft fade. */
+.leaflet-geoRegion-pane svg { filter: blur(5px); }
+.leaflet-tooltip.geo-region-label {
+  width: max-content;
+  max-width: 130px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: #3D0F1A;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  pointer-events: none;
+  text-shadow: 0 0 3px #F1E6CC, 0 0 3px #F1E6CC, 0 0 5px #F1E6CC;
+}
 .geo-tip-sub { font-size: 0.72rem; color: var(--warm-brown); }
 .leaflet-tooltip-top.geo-tip::before    { border-top-color: #A0845C; }
 .leaflet-tooltip-bottom.geo-tip::before { border-bottom-color: #A0845C; }

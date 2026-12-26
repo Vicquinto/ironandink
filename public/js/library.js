@@ -4056,10 +4056,11 @@
 
   // What a pinned note keeps of an answer's map: references only (Pleiades ids,
   // canonical road names) — the server re-validates them and the note card
-  // resolves them again when the reader opens its map. null when no map.
+  // resolves them again when the reader opens its map. null when no map. A shaded
+  // land keeps the id its pin had, where it has one.
   function ucpGeoRefs(map) {
     if (!map) return null;
-    var places = (map.places || []).map(function (p) { return p && p.pleiadesId; }).filter(Boolean);
+    var places = (map.places || []).concat(map.regions || []).map(function (p) { return p && p.pleiadesId; }).filter(Boolean);
     var roads  = (map.roads  || []).map(function (r) { return r && (r.title || r.name); }).filter(Boolean);
     return (places.length || roads.length) ? { places: places, roads: roads } : null;
   }

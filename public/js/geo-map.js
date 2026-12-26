@@ -5,7 +5,8 @@
   // ancient places or Roman roads. The server resolves the AI's {{place:...}} /
   // {{road:...}} markers against trusted gazetteers (lib/geo.js) and sends
   //   map = { places: [{ name, title, lat, lon, pleiadesId, region? }],
-  //           roads:  [{ name, title, geometry: [{ c, coords: [[lat, lon], …] }] }] }
+  //           roads:  [{ name, title, geometry: [{ c, coords: [[lat, lon], …] }] }],
+  //           regions?: [{ name, bands: [[[lat, lon], …], …], first? }] }
   // alongside the answer text, where each marker is already a plain name. This
   // pins the places, draws the roads, and turns those names in the rendered
   // answer into links that fly the map to their pin.
@@ -13,6 +14,11 @@
   // Above the map: map.notice, when the highlighted words name a place that isn't on
   // it (lib/geo-names.js). Below: the places shown, by name; pressing one opens its
   // pin's label.
+  //
+  // regions are whole lands, sent only to readers who may see them (lib/geo-regions.js).
+  // Each is nested bands, outermost first, laid over one another so the shading is
+  // deepest at the heart and fades outward: no border line, no pin. The map opens on
+  // the ones marked first, the lands the reader highlighted.
   //
   // Leaflet (vendored, BSD-2-Clause) is loaded on first use only. Every label is
   // set as text (textContent / DOM nodes), never as HTML.
@@ -95,7 +101,16 @@
       }).filter(Boolean);
       return lines.length ? { name: name, title: str(r.title, 80), lines: lines } : null;
     }).filter(Boolean);
-    return (places.length || roads.length) ? { places: places, roads: roads, notice: str(map.notice, 400) } : null;
+    var regions = (Array.isArray(map.regions) ? map.regions : []).slice(0, 12).map(function (r) {
+      var name = r && str(r.name, 80);
+      if (!name || !Array.isArray(r.bands)) return null;
+      var bands = r.bands.slice(0, 12).filter(function (b) {
+        return Array.isArray(b) && b.length >= 4 && b.every(function (c) { return Array.isArray(c) && okLat(c[0]) && okLon(c[1]); });
+      });
+      return bands.length ? { name: name, bands: bands, first: r.first === true } : null;
+    }).filter(Boolean);
+    return (places.length || roads.length || regions.length)
+      ? { places: places, roads: roads, regions: regions, notice: str(map.notice, 400) } : null;
   }
 
   // ── Link the plain names in the rendered answer ───────────────────────────
@@ -213,7 +228,7 @@
     };
   }
 
-  function attributionNode() {
+  function attributionNode(m) {
     var el = document.createElement('div');
     el.className = 'geo-map-attrib';
     var parts = [
@@ -221,6 +236,7 @@
       ['Places: ', 'Pleiades', 'https://pleiades.stoa.org', ' (CC BY)'],
       ['Roads: ', 'Itiner-e', 'https://itiner-e.org', ' (CC BY 4.0)'],
     ];
+    if (m.regions.length) parts.push(['Shaded areas: ', 'OpenBible.info', 'https://www.openbible.info/geo/', ' (CC BY 4.0)']);
     parts.forEach(function (p, i) {
       if (i) el.appendChild(document.createTextNode(' · '));
       el.appendChild(document.createTextNode(p[0]));
@@ -244,6 +260,7 @@
 
   function summary(m) {
     var bits = [];
+    if (m.regions.length) bits.push(m.regions.length + (m.regions.length === 1 ? ' area' : ' areas'));
     if (m.places.length) bits.push(m.places.length + (m.places.length === 1 ? ' place' : ' places'));
     if (m.roads.length)  bits.push(m.roads.length + (m.roads.length === 1 ? ' road' : ' roads'));
     return bits.join(', ');
@@ -261,23 +278,29 @@
     return p.region ? p.name + ' (a region; the pin only marks its general area)' : p.name;
   }
 
-  // "Places shown: Egypt · Haran · Ur". Two places of one name (Antioch) also show
-  // the name each has in the place data.
-  function placeListNode(places, onPress) {
+  function areaText(r) { return r.name + ' (approximate area)'; }
+
+  // Every place on the map by name, shaded lands first. Two places of one name
+  // (Antioch) also show the name each has in the place data.
+  function placeListNode(regions, places, onPress) {
     var el = document.createElement('div');
     el.className = 'geo-map-places';
-    el.appendChild(lineNode('geo-map-places-label', places.length === 1 ? 'Place shown' : 'Places shown'));
+    el.appendChild(lineNode('geo-map-places-label', regions.length + places.length === 1 ? 'Place shown' : 'Places shown'));
     var ul = document.createElement('ul');
-    places.forEach(function (p, i) {
-      var twin = !p.region && places.some(function (q, j) { return j !== i && q.name === p.name; });
+    function item(text, kind, i) {
       var li  = document.createElement('li');
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'geo-map-place';
-      btn.textContent = twin && p.title && p.title !== p.name ? p.name + ' (' + p.title + ')' : placeText(p);
-      btn.addEventListener('click', function () { onPress(i); });
+      btn.textContent = text;
+      btn.addEventListener('click', function () { onPress(kind, i); });
       li.appendChild(btn);
       ul.appendChild(li);
+    }
+    regions.forEach(function (r, i) { item(areaText(r), 'region', i); });
+    places.forEach(function (p, i) {
+      var twin = !p.region && places.some(function (q, j) { return j !== i && q.name === p.name; });
+      item(twin && p.title && p.title !== p.name ? p.name + ' (' + p.title + ')' : placeText(p), 'place', i);
     });
     el.appendChild(ul);
     return el;
@@ -312,14 +335,14 @@
     var printed = lineNode('geo-map-printed', BASE_MAP.printedNames || '');
     printed.hidden = true;
     frame.appendChild(printed);
-    if (m.places.length) {
-      frame.appendChild(placeListNode(m.places, function (i) {
+    if (m.places.length || m.regions.length) {
+      frame.appendChild(placeListNode(m.regions, m.places, function (kind, i) {
         // On a short screen the map may be scrolled out of sight above its list.
         if (canvas.scrollIntoView) canvas.scrollIntoView({ block: 'nearest' });
-        focusTarget('place', i);
+        focusTarget(kind, i);
       }));
     }
-    frame.appendChild(attributionNode());
+    frame.appendChild(attributionNode(m));
 
     var bare = !!(opts && opts.bare);
     if (bare) wrap.classList.add('geo-map-wrap--bare');
@@ -331,11 +354,56 @@
     if (src) body.insertBefore(wrap, src); else body.appendChild(wrap);
 
     var targets = [];
+    m.regions.forEach(function (r, i) { targets.push({ name: r.name, kind: 'region', idx: i }); });
     m.places.forEach(function (p, i) { targets.push({ name: p.name, kind: 'place', idx: i }); });
     m.roads.forEach(function (r, i)  { targets.push({ name: r.name, kind: 'road',  idx: i }); });
     if (!opts || opts.linkNames !== false) linkNames(body, targets, wrap);
 
     var lmap = null, markers = [], roadBounds = [], building = null, wanted = -1;
+    var areas = [], topArea = -1;   // [{ bounds, tip }]; the land last pressed
+
+    // Shading and land names lie under the pins and roads (Leaflet's overlayPane, 400).
+    function addAreas(L) {
+      if (!m.regions.length) return;
+      lmap.createPane('geoRegionPane').style.zIndex = 350;
+      lmap.createPane('geoRegionLabelPane').style.zIndex = 360;
+      var color = accentColor();
+      m.regions.forEach(function (r) {
+        var last;
+        var bounds = L.latLngBounds(r.bands[0]);
+        r.bands.forEach(function (band) {
+          last = L.polygon(band, {
+            pane: 'geoRegionPane', stroke: false, fillColor: color, fillOpacity: 0.055, interactive: false,
+          }).addTo(lmap);
+        });
+        var text = document.createElement('span');
+        text.textContent = areaText(r);
+        var tip = L.tooltip({
+          pane: 'geoRegionLabelPane', permanent: true, direction: 'center', opacity: 1, className: 'geo-region-label',
+        }).setLatLng(last.getBounds().getCenter()).setContent(text).addTo(lmap);
+        areas.push({ bounds: bounds, tip: tip });
+      });
+      lmap.on('moveend resize', spaceAreaLabels);
+    }
+
+    // Neighbouring lands' names would run together on a wide view. Where two meet,
+    // the land last pressed keeps its name, then the earlier in the list; the others
+    // are still named there.
+    function spaceAreaLabels() {
+      var kept = [];
+      areas.map(function (_a, i) { return i; })
+        .sort(function (a, b) { return (b === topArea) - (a === topArea) || a - b; })
+        .forEach(function (i) {
+          var el = areas[i].tip.getElement();
+          if (!el) return;
+          var r = el.getBoundingClientRect();
+          var clash = kept.some(function (k) {
+            return r.left < k.right && k.left < r.right && r.top < k.bottom && k.top < r.bottom;
+          });
+          el.style.visibility = clash ? 'hidden' : '';
+          if (!clash) kept.push(r);
+        });
+    }
 
     function build() {
       if (lmap) return Promise.resolve(lmap);
@@ -358,6 +426,7 @@
         // placed again as the map moves or changes size.
         var openTip = null;
         lmap.on('tooltipopen', function (e) {
+          if (e.tooltip.options.permanent) return;   // a land's name stays
           var prev = openTip;
           openTip = e.tooltip;
           if (prev && prev !== openTip) prev.close();
@@ -393,9 +462,17 @@
           all.push(L.latLng(p.lat, p.lon));
         });
 
+        addAreas(L);
+        var first = m.regions.some(function (r) { return r.first; });
+        if (first) all = [];   // open on what the reader highlighted; the list reaches the rest
+        areas.forEach(function (a, i) {
+          if (!first || m.regions[i].first) { all.push(a.bounds.getSouthWest()); all.push(a.bounds.getNorthEast()); }
+        });
+
         var bounds = L.latLngBounds(all);
         if (all.length === 1) lmap.setView(all[0], 7);
         else lmap.fitBounds(bounds, { padding: [24, 24], maxZoom: FIT_MAX_ZOOM });
+        spaceAreaLabels();
 
         // The panel is resizable — keep Leaflet's idea of its size current.
         if (global.ResizeObserver) {
@@ -433,6 +510,10 @@
           markers[idx].openTooltip();
           map.once('moveend', function () { if (wanted === idx) markers[idx].openTooltip(); });
           map.flyTo(ll, Math.max(map.getZoom(), 7), { duration: 0.6 });
+        } else if (kind === 'region' && areas[idx]) {
+          wanted = -1;
+          topArea = idx;
+          map.flyToBounds(areas[idx].bounds, { padding: [16, 16], maxZoom: FIT_MAX_ZOOM, duration: 0.6 });
         } else if (kind === 'road' && roadBounds[idx]) {
           map.flyToBounds(roadBounds[idx], { padding: [20, 20], maxZoom: FIT_MAX_ZOOM, duration: 0.6 });
         }

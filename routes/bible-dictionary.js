@@ -26,6 +26,7 @@ const { requireAuth, renderLayout } = require('./layout');
 const { escapeHtml, inlineJson } = require('../lib/html');
 const eastons = require('../lib/eastons');
 const geo     = require('../lib/geo');
+const { mapFor } = require('../lib/geo-regions');
 const nasb    = require('../lib/nasb');
 const { resolve, parseReference, NASB_ATTRIBUTION } = require('../lib/asv');
 
@@ -82,7 +83,7 @@ function entryHtml(entry) {
 function renderPage(req, res, { entry, missSlug }) {
   let main;
   if (entry) {
-    const map = geo.mapForHeadword(entry.word, entry.senses);
+    const map = mapFor(req, geo.mapForHeadword(entry.word, entry.senses), { words: entry.word });
     main = `
         <div class="dict-entry" id="dictEntry" data-slug="${escapeHtml(entry.slug)}">
           <a class="dict-back" id="dictBack" href="/scripture/dictionary">&#8592; Search the dictionary</a>
@@ -136,7 +137,7 @@ ${main}
     title:         entry ? entry.word + ' — Dictionary' : 'Dictionary',
     content,
     scripts: `<script>window.DICT_BOOT = ${inlineJson({ indexVersion: indexVersion(), miss: !!missSlug })};</script>` +
-      `<script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/geo-map.js?v=5"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=111"></script><script src="/js/bible-dictionary.js?v=2"></script>`,
+      `<script src="/js/study-badges.js?v=9"></script><script src="/js/render-markdown.js?v=2"></script><script src="/js/enhance-further-studies.js?v=2"></script><script src="/js/geo-map.js?v=6"></script><script src="/js/orig-words.js?v=2"></script><script src="/js/library.js?v=112"></script><script src="/js/bible-dictionary.js?v=2"></script>`,
   }));
 }
 

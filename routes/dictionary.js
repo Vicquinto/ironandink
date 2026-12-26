@@ -10,7 +10,7 @@ const { createJsonStore } = require('../lib/jsonStore');
 const { injectWithAttribution, SCRIPTURE_RULE } = require('../lib/asv');
 const eastons = require('../lib/eastons');
 const geo     = require('../lib/geo');
-const { withNotice } = require('../lib/geo-names');
+const { mapFor } = require('../lib/geo-regions');
 const { memberReadingLevel, sessionSettings } = require('../lib/member-levels');
 const { generateCompleteStudy, IncompleteStudyError, ANSWER_CONTINUE_INSTRUCTION } = require('../lib/study-complete');
 const { startKeepAlive } = require('../lib/keep-alive');
@@ -114,9 +114,8 @@ async function fetchAnthropicDefinition(term, system, about) {
   // names in the text, a map payload alongside), then insert verified verse
   // text (NASB primary, ASV fallback) for any {{verse:...}} marker, with the
   // Lockman notice when NASB text appears.
-  const { text, map } = geo.processGeoMarkers(done.text.trim());
-  // The map says so when the term is a place it doesn't show.
-  return { definition: injectWithAttribution(text), map: withNotice(map, term) };
+  const { text, map, marked } = geo.processGeoMarkers(done.text.trim());
+  return { definition: injectWithAttribution(text), map, marked };
 }
 
 // The signed-in member's reading-level block for an AI definition — from their
@@ -124,6 +123,11 @@ async function fetchAnthropicDefinition(term, system, about) {
 function readingBlockFor(req) {
   const panels = req.app.locals.prompts.PANEL_READING_LEVEL;
   return panels[memberReadingLevel(sessionSettings(req))];
+}
+
+// An Easton's entry's map: its one pin or road, or its land shaded.
+function eastonsMap(req, hit, ref) {
+  return mapFor(req, geo.mapForHeadword(hit.word, hit.senses), { words: hit.word, ref });
 }
 
 // ─── POST /api/dictionary/define ─────────────────────────────────────────────
@@ -158,7 +162,7 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
     // A headword that is a known road, or a single known place the entry's
     // first sense describes as a place, gets a one-pin map (lib/geo.js
     // mapForHeadword). Still no AI call on this path.
-    const map = geo.mapForHeadword(eastonsHit.word, eastonsHit.senses);
+    const map = eastonsMap(req, eastonsHit, ref);
     if (map) out.map = map;
     return res.json(out);
   }
@@ -167,6 +171,7 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
   // a continuation: keep the connection alive (lib/keep-alive.js).
   const keepAlive = startKeepAlive(res);
   keepAlive.send(await defineBeyondEastons(cleanTerm, {
+    req,
     readingBlock: readingBlockFor(req),
     about: req.body.typed === true ? null : { ref, scripture: scripture === true },
   }));
@@ -178,6 +183,7 @@ router.post('/api/dictionary/define', requireAuth, async (req, res) => {
 // word → Webster's local index → free Dictionary API → AI (plain English).
 // Labels are the ones Define has always shown.
 //
+// opts.req: the request, for the map (lib/geo-regions.js).
 // opts.beforeAI: optional async () => boolean, asked just before the AI is
 // called; false stops there and the result is { limited: true }. Webster's and
 // Dictionary API answers never reach it, so they cost nothing against a cap.
@@ -195,7 +201,11 @@ async function defineBeyondEastons(cleanTerm, opts) {
   async function viaAI(system, source, sourceLabel) {
     if (beforeAI && !(await beforeAI())) return { limited: true };
     try {
-      const { definition, map } = await fetchAnthropicDefinition(cleanTerm, system, opts && opts.about);
+      const about = opts.about;
+      const ai = await fetchAnthropicDefinition(cleanTerm, system, about);
+      // The map says so when the term is a place it doesn't show.
+      const map = mapFor(opts.req, ai.map, { words: cleanTerm, ref: about && about.ref, marked: ai.marked });
+      const definition = ai.definition;
       const out = { term: cleanTerm, definition, source, sourceLabel };
       if (map) out.map = map;
       return out;
@@ -282,7 +292,7 @@ router.post('/api/dictionary/fallback', requireAuth, aiLimiter, async (req, res)
   const hit = eastons.lookup(term);
   if (hit) {
     const out = { term, definition: eastons.toMarkdown(hit), source: 'eastons', sourceLabel: "Easton's Bible Dictionary" };
-    const map = geo.mapForHeadword(hit.word, hit.senses);
+    const map = eastonsMap(req, hit);
     if (map) out.map = map;
     return res.json(out);
   }
@@ -292,6 +302,7 @@ router.post('/api/dictionary/fallback', requireAuth, aiLimiter, async (req, res)
   const keepAlive = startKeepAlive(res);
   try {
     const out = await defineBeyondEastons(term, {
+      req,
       beforeAI:     () => takeAiLookup(req.session.userId),
       onAIFailed:   () => giveBackAiLookup(req.session.userId),
       readingBlock: readingBlockFor(req),
